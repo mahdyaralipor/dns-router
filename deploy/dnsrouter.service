@@ -5,7 +5,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# install باید یک بار جداگانه اجرا بشه (DNS سیستم رو ذخیره + عوض می‌کنه).
+# install (idempotent — IsApplied guard) ذخیره/اعمال DNS رو قبل از هر استارت انجام می‌ده؛
+# uninstall موقع توقف/کرش همه‌چیز رو برمی‌گردونه تا اینترنت قطع نمونه.
+ExecStartPre=/usr/local/bin/dnsrouter install
 ExecStart=/usr/local/bin/dnsrouter serve -listen 127.0.0.1:53 -ui 127.0.0.1:8377
 ExecStopPost=/usr/local/bin/dnsrouter uninstall
 Restart=on-failure
