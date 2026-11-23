@@ -1,3 +1,5 @@
+//go:build !windows
+
 // Package sysdns captures, changes, and restores the system resolver.
 //
 // IMPORTANT: Apply()/Restore() write real files only under the `root` prefix
