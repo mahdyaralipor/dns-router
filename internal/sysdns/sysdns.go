@@ -60,6 +60,13 @@ func Apply(root, proxyAddr string) error {
 	return nil
 }
 
+// IsApplied reports whether Apply already ran (backup/state present), so a
+// re-install won't re-capture 127.0.0.1 as the "default" upstream (loop).
+func IsApplied(root string) bool {
+	_, err := os.Stat(filepath.Join(root, "etc", backupName))
+	return err == nil
+}
+
 // Restore puts the original resolv.conf back (no-op if never applied).
 func Restore(root string) error {
 	etc := filepath.Join(root, "etc")

@@ -81,3 +81,33 @@ func TestRestoreNoopWhenNeverApplied(t *testing.T) {
 		t.Errorf("restore without apply should be no-op, got %v", err)
 	}
 }
+
+// Regression: after Apply, IsApplied must be true so install skips re-capture
+// (re-capturing would read back our own 127.0.0.1 and loop all traffic).
+// After Restore, the guard must clear so a legitimate reinstall can capture.
+func TestIsAppliedGuardsLoop(t *testing.T) {
+	root := makeRoot(t, "nameserver 192.168.100.1\n")
+	if IsApplied(root) {
+		t.Fatal("IsApplied true before Apply")
+	}
+	ups, _ := CaptureUpstreams(root)
+	if ups[0] != "192.168.100.1" {
+		t.Fatalf("pre-apply capture = %v", ups)
+	}
+	if err := Apply(root, "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	if !IsApplied(root) {
+		t.Fatal("IsApplied false after Apply — install would re-capture the proxy address")
+	}
+	// Post-apply capture WOULD return the proxy (that's the poison the guard skips).
+	if ups, _ := CaptureUpstreams(root); ups[0] != "127.0.0.1" {
+		t.Fatalf("expected resolv.conf to point at proxy, got %v", ups)
+	}
+	if err := Restore(root); err != nil {
+		t.Fatal(err)
+	}
+	if IsApplied(root) {
+		t.Fatal("IsApplied still true after Restore — reinstall would never capture")
+	}
+}

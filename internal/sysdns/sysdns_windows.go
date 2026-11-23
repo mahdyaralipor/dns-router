@@ -11,6 +11,13 @@ import (
 	"strings"
 )
 
+// IsApplied reports whether Apply already ran (state file present), so a
+// re-install won't re-capture the proxy address as the "default" upstream.
+func IsApplied(root string) bool {
+	_, err := os.Stat(stateFile(root))
+	return err == nil
+}
+
 // stateFile records each adapter's original DNS so Restore can undo Apply.
 // Written next to resolv.conf.dnsrouter.bak's spirit: %ProgramData%\dnsrouter.
 func stateFile(root string) string {

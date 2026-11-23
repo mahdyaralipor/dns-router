@@ -131,6 +131,13 @@ func install(args []string) {
 	dry := fs.Bool("dry-run", false, "show what would change, touch nothing")
 	fs.Parse(args)
 
+	// Already applied? Keep the captured defaults — re-capturing now would
+	// read our own 127.0.0.1 back and poison the default path (routing loop).
+	if sysdns.IsApplied(*root) {
+		log.Printf("already installed — leaving captured upstreams untouched")
+		return
+	}
+
 	ups, err := sysdns.CaptureUpstreams(*root)
 	if err != nil {
 		log.Fatalf("capture upstreams: %v", err)

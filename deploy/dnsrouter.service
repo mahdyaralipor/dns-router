@@ -1,0 +1,16 @@
+[Unit]
+Description=DNS Router — per-app/per-domain DNS split
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# install باید یک بار جداگانه اجرا بشه (DNS سیستم رو ذخیره + عوض می‌کنه).
+ExecStart=/usr/local/bin/dnsrouter serve -listen 127.0.0.1:53 -ui 127.0.0.1:8377
+ExecStopPost=/usr/local/bin/dnsrouter uninstall
+Restart=on-failure
+RestartSec=2
+# بدون دسترسی به شبکه، جز از طریق دستورات صریح install/uninstall.
+
+[Install]
+WantedBy=multi-user.target
