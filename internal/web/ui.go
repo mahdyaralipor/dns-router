@@ -137,12 +137,9 @@ var indexHTML = []byte(`<!doctype html>
   /* ---------- settings ---------- */
   .set-block{display:flex;flex-direction:column;gap:7px}
   .set-label{font-size:12.5px;font-weight:700;color:var(--text)}
-  .dns-form{display:grid;grid-template-columns:1fr auto;gap:6px}
+  .dns-form{display:flex;gap:6px}
   .dns-form input{flex:1;min-width:0;height:42px;padding:0 11px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);color:var(--text);font:12.5px/1 ui-monospace,Menlo,monospace;outline:none}
   .dns-form input:focus{border-color:rgba(198,244,50,.45);box-shadow:0 0 0 3px rgba(198,244,50,.08)}
-  #usageLabel{grid-column:1/-1;margin-top:2px}
-  #usageurl{grid-column:1/-1}
-  #dnsForm button{grid-column:2;grid-row:1}
   .dns-form button{height:42px;padding:0 14px;border:0;border-radius:10px;background:var(--accent);color:#0A0D0E;font-size:13px;font-weight:800;cursor:pointer}
   .seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
   .set-block .seg{align-self:flex-start}
@@ -312,7 +309,7 @@ var indexHTML = []byte(`<!doctype html>
         <div class="lime-head">
           <b>DNS شما</b>
           <div class="addr-pill">
-            <button class="addr" type="button" id="dnsVal" title="ویرایش DNS سفارشی">—</button>
+            <button class="addr" type="button" id="dnsVal" title="ویرایش DNS سفارشی" aria-haspopup="dialog" aria-controls="dnsModal" aria-expanded="false">—</button>
             <button class="copy" type="button" id="copyBtn" aria-label="کپی آدرس سرور DNS">
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:15px;height:15px"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
             </button>
@@ -369,29 +366,37 @@ var indexHTML = []byte(`<!doctype html>
     <div class="sheet-head">
       <div>
         <h2 id="settingsTitle">تنظیمات</h2>
-        <p>DNS سفارشی، پنل مصرف و حالت مسیرها.</p>
+        <p>پنل مصرف سرویس DNS.</p>
       </div>
       <button class="ib" type="button" id="closeSettings" aria-label="بستن"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
 
     <div class="set-block">
-      <label class="set-label" for="customdns">DNS سفارشی</label>
-      <form class="dns-form" id="dnsForm">
-        <input id="customdns" dir="ltr" placeholder="1.1.1.1, 8.8.8.8 یا https://…" autocomplete="off">
-        <label class="set-label" id="usageLabel" for="usageurl">پنل مصرف (اختیاری)</label>
+      <label class="set-label" for="usageurl">پنل مصرف (اختیاری)</label>
+      <form class="dns-form" id="usageForm">
         <input id="usageurl" dir="ltr" placeholder="https://…" autocomplete="off">
         <button type="submit">ذخیره</button>
       </form>
-      <p class="hint">چند آدرس DNS را با کاما جدا کن. برای نمایش مصرف، آدرس پایهٔ پنل همان سرویس را بگذار (توکن: /etc/dnsrouter/dns-token)؛ خالی یعنی بدون نمایش مصرف.</p>
+      <p class="hint">آدرس پایهٔ پنل همان سرویس DNS برای نمایش مصرف (توکن: /etc/dnsrouter/dns-token)؛ خالی یعنی بدون نمایش مصرف.</p>
     </div>
+  </div>
+</div>
 
-    <div class="set-block">
-      <span class="set-label">حالت مسیرها</span>
-      <div class="seg" role="group" aria-label="حالت مسیرها">
-        <button class="mode" type="button" data-m="whitelist" aria-pressed="true">لیست سفید</button>
-        <button class="mode" type="button" data-m="blacklist" aria-pressed="false">لیست سیاه</button>
+<div class="modal" id="dnsModal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dnsTitle">
+    <div class="sheet-head">
+      <div>
+        <h2 id="dnsTitle">DNS سفارشی</h2>
+        <p>سروری که مسیرهای روشن از آن عبور می‌کنند.</p>
       </div>
-      <p class="hint">لیست سفید: فقط موارد روشن از DNS شما می‌روند. لیست سیاه: همه‌چیز از DNS شما می‌رود، به‌جز موارد روشن.</p>
+      <button class="ib" type="button" id="closeDns" aria-label="بستن"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="set-block">
+      <form class="dns-form" id="dnsForm">
+        <input id="customdns" dir="ltr" placeholder="1.1.1.1, 8.8.8.8 یا https://…" autocomplete="off">
+        <button type="submit">ذخیره</button>
+      </form>
+      <p class="hint">چند آدرس را با کاما جدا کن. بدون DNS سفارشی، همه‌چیز از DNS سیستم می‌رود. با تغییر DNS، آدرس پنل مصرف پاک می‌شود.</p>
     </div>
   </div>
 </div>
@@ -634,19 +639,33 @@ async function checkHealth() {
   render();
 }
 
-async function saveDNS(value, usageUrl) {
+async function saveDNS(value) {
   try {
     cfg = await api('/api/config', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ custom_dns: value, usage_url: usageUrl })
+      body: JSON.stringify({ custom_dns: value })
     });
-    $('usageurl').value = cfg.usage_url || '';
+    closeDNS();
     render();
     health = null;
     checkHealth();
     loadUsage();
-    say('تنظیمات ذخیره شد ✓');
+    say('DNS سفارشی ذخیره شد ✓');
+  } catch (e) { say(e.message, false); }
+}
+
+async function saveUsage(value) {
+  try {
+    cfg = await api('/api/config', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ usage_url: value })
+    });
+    $('usageurl').value = cfg.usage_url || '';
+    closeSettings();
+    loadUsage();
+    say('آدرس پنل ذخیره شد ✓');
   } catch (e) { say(e.message, false); }
 }
 
@@ -669,7 +688,7 @@ async function delRule(i) {
 
 async function togglePower() {
   if (!cfg.custom_dns) {
-    openSettings(true);
+    openDNS();
     return say('اول یک DNS سفارشی بگذار', false);
   }
   try {
@@ -932,6 +951,7 @@ $('addModal').addEventListener('click', function (e) { if (e.target === $('addMo
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Escape') return;
   if (!$('addModal').hidden) closeAdd();
+  else if (!$('dnsModal').hidden) closeDNS();
   else if (!$('settingsModal').hidden) closeSettings();
 });
 $('kindDomain').onclick = function () { setAddKind('domain'); };
@@ -962,28 +982,42 @@ $('appFilter').addEventListener('keydown', function (e) {
 
 $('powerBtn').onclick = togglePower;
 
-function openSettings(focusDns) {
+function openSettings() {
   $('settingsModal').hidden = false;
   $('settingsBtn').setAttribute('aria-expanded', 'true');
-  $('customdns').value = cfg.custom_dns || '';
   $('usageurl').value = cfg.usage_url || '';
-  if (focusDns) setTimeout(function () { $('customdns').focus(); $('customdns').select(); }, 40);
 }
 function closeSettings() {
   $('settingsModal').hidden = true;
   $('settingsBtn').setAttribute('aria-expanded', 'false');
 }
-$('settingsBtn').onclick = function () { openSettings(false); };
-$('dnsVal').onclick = function () { openSettings(true); };
+function openDNS() {
+  $('dnsModal').hidden = false;
+  $('dnsVal').setAttribute('aria-expanded', 'true');
+  $('customdns').value = cfg.custom_dns || '';
+  setTimeout(function () { $('customdns').focus(); $('customdns').select(); }, 40);
+}
+function closeDNS() {
+  $('dnsModal').hidden = true;
+  $('dnsVal').setAttribute('aria-expanded', 'false');
+}
+$('settingsBtn').onclick = openSettings;
+$('dnsVal').onclick = openDNS;
 $('closeSettings').onclick = closeSettings;
+$('closeDns').onclick = closeDNS;
 $('settingsModal').addEventListener('click', function (e) { if (e.target === $('settingsModal')) closeSettings(); });
+$('dnsModal').addEventListener('click', function (e) { if (e.target === $('dnsModal')) closeDNS(); });
 $('dnsForm').onsubmit = function (e) {
   e.preventDefault();
-  saveDNS($('customdns').value.trim(), $('usageurl').value.trim());
+  saveDNS($('customdns').value.trim());
+};
+$('usageForm').onsubmit = function (e) {
+  e.preventDefault();
+  saveUsage($('usageurl').value.trim());
 };
 $('copyBtn').onclick = function () {
   if (!cfg.custom_dns) {
-    openSettings(true);
+    openDNS();
     return say('اول یک DNS سفارشی بگذار', false);
   }
   navigator.clipboard.writeText(cfg.custom_dns).then(function () {
