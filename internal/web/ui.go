@@ -62,18 +62,16 @@ var indexHTML = []byte(`<!doctype html>
 
   .route{position:relative;display:flex;align-items:center;gap:14px;height:68px;flex-shrink:0;padding:0 18px;background:var(--panel);border:1px solid var(--line);border-radius:18px;transition:border-color .15s,box-shadow .15s,background .15s}
   .route.to-custom{border-color:rgba(198,244,50,.5);box-shadow:0 0 28px rgba(198,244,50,.08)}
-  .route.to-custom.dormant{border-color:rgba(198,244,50,.16);box-shadow:none}
   .route .av{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center;border:1px solid #2C2F35;border-radius:12px;background:var(--panel2);color:var(--muted);font:700 16px/1 Inter,system-ui,sans-serif}
   .route.to-custom .av{color:var(--accent);border-color:rgba(198,244,50,.45)}
-  .route.to-custom.dormant .av{color:var(--muted);border-color:#2C2F35}
   .rtext{flex:1;min-width:0;padding-inline-end:34px}
   .rname{font-weight:500;font-size:16px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .rmeta{margin-top:2px;color:var(--muted);font-size:13px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
   .sw{position:relative;width:48px;height:28px;flex-shrink:0;padding:0;border:0;border-radius:14px;background:#5E636D;cursor:pointer;transition:background .16s}
-  .sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#F4F2EC;transition:left .16s,right .16s,background .16s}
+  .sw::after{content:"";position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;background:#F4F2EC;transition:transform .16s,background .16s}
   .sw[aria-checked="true"]{background:var(--accent)}
-  .sw[aria-checked="true"]::after{left:auto;right:3px;background:#0A0B0D}
+  .sw[aria-checked="true"]::after{transform:translateX(-20px);background:#0A0B0D}
 
   .del{position:absolute;left:72px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .15s,color .15s,background .15s}
   .route:hover .del,.route:focus-within .del{opacity:.65;pointer-events:auto}
