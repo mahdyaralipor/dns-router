@@ -62,8 +62,10 @@ var indexHTML = []byte(`<!doctype html>
 
   .route{position:relative;display:flex;align-items:center;gap:14px;height:68px;flex-shrink:0;padding:0 18px;background:var(--panel);border:1px solid var(--line);border-radius:18px;transition:border-color .15s,box-shadow .15s,background .15s}
   .route.to-custom{border-color:rgba(198,244,50,.5);box-shadow:0 0 28px rgba(198,244,50,.08)}
+  .route.to-custom.dormant{border-color:rgba(198,244,50,.16);box-shadow:none}
   .route .av{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center;border:1px solid #2C2F35;border-radius:12px;background:var(--panel2);color:var(--muted);font:700 16px/1 Inter,system-ui,sans-serif}
   .route.to-custom .av{color:var(--accent);border-color:rgba(198,244,50,.45)}
+  .route.to-custom.dormant .av{color:var(--muted);border-color:#2C2F35}
   .rtext{flex:1;min-width:0;padding-inline-end:34px}
   .rname{font-weight:500;font-size:16px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .rmeta{margin-top:2px;color:var(--muted);font-size:13px;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -84,6 +86,7 @@ var indexHTML = []byte(`<!doctype html>
   @keyframes flowSys{to{stroke-dashoffset:-24}}
   .wires .fl{stroke-dasharray:6 8;animation:flow 1.1s linear infinite}
   .wires .fo{stroke-dasharray:5 7;opacity:.8;animation:flowSys 1.65s linear infinite}
+  .wires .fd{stroke-dasharray:6 8;opacity:.28}
 
   .dns-col{flex:0 0 300px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:468px}
 
@@ -498,7 +501,7 @@ function drawWires() {
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i].getBoundingClientRect();
     if (r.bottom < lb.top || r.top > lb.bottom) continue;
-    var item = { y: r.top + r.height / 2 - box.top, custom: rows[i].classList.contains('to-custom') };
+    var item = { y: r.top + r.height / 2 - box.top, custom: rows[i].classList.contains('to-custom'), dormant: rows[i].classList.contains('dormant') };
     (item.custom ? on : off).push(item);
   }
 
@@ -506,7 +509,7 @@ function drawWires() {
     var top = zone.top, span = Math.max(8, zone.bottom - zone.top);
     return list.map(function (item, i) {
       var t = list.length === 1 ? 0.5 : (i + 0.5) / list.length;
-      return { y1: item.y, y2: top + span * t, custom: item.custom };
+      return { y1: item.y, y2: top + span * t, custom: item.custom, dormant: item.dormant };
     });
   }
 
@@ -517,7 +520,9 @@ function drawWires() {
             ' C' + c + ' ' + p.y1.toFixed(1) +
             ', ' + c + ' ' + p.y2.toFixed(1) +
             ', 0 ' + p.y2.toFixed(1);
-    if (p.custom) {
+    if (p.dormant) {
+      html += '<path class="fd" d="' + d + '" fill="none" stroke="#C6F432" stroke-width="2"/>';
+    } else if (p.custom) {
       html += '<path d="' + d + '" fill="none" stroke="#C6F432" stroke-width="8" opacity=".14"/>';
       html += '<path class="fl" d="' + d + '" fill="none" stroke="#C6F432" stroke-width="2"/>';
     } else {
@@ -544,14 +549,15 @@ function render() {
 
   mine.forEach(function (x) {
     var r = x.r, i = x.i;
-    var on = r.enabled && !paused;           // the rule itself is switched on
-    var custom = !!cfg.custom_dns && !paused && (on !== black); // where it really resolves
+    var on = r.enabled;                       // the rule itself is switched on
+    var custom = !!cfg.custom_dns && (on !== black); // its target once the power is on
+    var dormant = custom && paused;           // wired to custom DNS but powered off
     if (r.enabled) active++;
     if (filter !== 'all' && r.type !== filter) return;
     shown++;
 
     var li = document.createElement('li');
-    li.className = 'route' + (custom ? ' to-custom' : '');
+    li.className = 'route' + (custom ? ' to-custom' : '') + (dormant ? ' dormant' : '');
 
     var name = r.type === 'app' ? (labels[r.value.toLowerCase()] || r.value) : r.value;
     var av = document.createElement('span');
@@ -566,7 +572,7 @@ function render() {
     nm.title = name;
     var meta = document.createElement('div');
     meta.className = 'rmeta';
-    meta.textContent = (r.type === 'app' ? 'برنامه' : 'سایت') + ' · ' + (custom ? 'از DNS شما' : 'DNS سیستم');
+    meta.textContent = (r.type === 'app' ? 'برنامه' : 'سایت') + ' · ' + (custom ? (dormant ? 'از DNS شما · خاموش' : 'از DNS شما') : 'DNS سیستم');
     tx.append(nm, meta);
 
     var del = document.createElement('button');
