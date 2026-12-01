@@ -2,12 +2,30 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"dnsrouter/internal/config"
 	"dnsrouter/internal/proxy"
 )
+
+// cleanUsageURL trims a panel URL and assumes https when the scheme is missing.
+func cleanUsageURL(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || (strings.ToLower(u.Scheme) != "http" && strings.ToLower(u.Scheme) != "https") || u.Host == "" {
+		return "", errors.New("usage_url must be an http(s) URL")
+	}
+	return strings.TrimRight(u.String(), "/"), nil
+}
 
 // loadFor loads the config and writes a 500 response when it fails.
 func (s *Server) loadFor(w http.ResponseWriter) (*config.Config, bool) {
@@ -62,6 +80,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePut(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		CustomDNS *string `json:"custom_dns"`
+		UsageURL  *string `json:"usage_url"`
 		Paused    *bool   `json:"paused"`
 		Mode      *string `json:"mode"`
 	}
@@ -74,9 +93,23 @@ func (s *Server) handlePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prevPaused := c.Paused
+	oldDNS, oldUsage := c.CustomDNS, c.UsageURL
 	if body.CustomDNS != nil {
 		// Normalize " 1.1.1.1,8.8.8.8 " to "1.1.1.1, 8.8.8.8".
 		c.CustomDNS = strings.Join(config.SplitUpstreams(*body.CustomDNS), ", ")
+	}
+	if body.UsageURL != nil {
+		v, err := cleanUsageURL(*body.UsageURL)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		c.UsageURL = v
+	}
+	// Switching the DNS service must not keep showing the old service's panel:
+	// clear it unless the caller picked a different panel in the same request.
+	if body.CustomDNS != nil && c.CustomDNS != oldDNS && c.UsageURL == oldUsage {
+		c.UsageURL = ""
 	}
 	if body.Mode != nil {
 		if !config.ValidMode(*body.Mode) {

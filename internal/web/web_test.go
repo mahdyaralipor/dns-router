@@ -516,6 +516,35 @@ func TestSaveNormalizesDNSList(t *testing.T) {
 	}
 }
 
+func TestSaveUsageURLFollowsDNSSwitch(t *testing.T) {
+	s, _ := newTestServer(t)
+
+	// A panel URL without a scheme gets https and is kept for that service.
+	if w, out := do(t, s.Handler(), "POST", "/api/config", map[string]any{"custom_dns": "1.1.1.1", "usage_url": "panel.example.com"}); w.Code != 200 {
+		t.Fatalf("seed = %d: %v", w.Code, out)
+	}
+	_, out := do(t, s.Handler(), "POST", "/api/config", map[string]any{"custom_dns": "1.1.1.1", "usage_url": "https://panel.example.com"})
+	if out["usage_url"] != "https://panel.example.com" {
+		t.Errorf("usage_url with same DNS = %v", out["usage_url"])
+	}
+
+	// Switching DNS while still sending the old panel must drop it.
+	_, out = do(t, s.Handler(), "POST", "/api/config", map[string]any{"custom_dns": "9.9.9.9", "usage_url": "https://panel.example.com"})
+	if got := out["usage_url"]; got != nil && got != "" {
+		t.Errorf("usage_url after switch = %v, want empty", got)
+	}
+
+	// A panel supplied for the new service is kept.
+	_, out = do(t, s.Handler(), "POST", "/api/config", map[string]any{"custom_dns": "8.8.8.8", "usage_url": "https://other.example.com/"})
+	if out["usage_url"] != "https://other.example.com" {
+		t.Errorf("usage_url with switch = %v", out["usage_url"])
+	}
+
+	if w, _ := do(t, s.Handler(), "POST", "/api/config", map[string]any{"usage_url": "ftp://nope"}); w.Code != 400 {
+		t.Errorf("ftp usage_url = %d, want 400", w.Code)
+	}
+}
+
 func TestSaveMode(t *testing.T) {
 	s, path := newTestServer(t)
 	w, out := do(t, s.Handler(), "POST", "/api/config", map[string]any{"mode": "blacklist"})
