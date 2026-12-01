@@ -71,9 +71,8 @@ func serve(args []string) {
 	// and lives in the config, so any compatible service works.
 	tokenPath := filepath.Join(filepath.Dir(*cfgPath), "dns-token")
 	usageFn := func() (*dnsusage.Usage, error) {
-		c := holder.get()
-		// No custom DNS or no panel URL: there is no usage to show.
-		if c.CustomDNS == "" || c.UsageURL == "" {
+		base := holder.get().UsageURL
+		if base == "" {
 			return nil, dnsusage.ErrNoEndpoint
 		}
 		b, err := os.ReadFile(tokenPath)
@@ -86,7 +85,7 @@ func serve(args []string) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return dnsusage.Fetch(ctx, c.UsageURL, tok)
+		return dnsusage.Fetch(ctx, base, tok)
 	}
 
 	// Web UI: edits config on disk, then hot-swaps it into the proxy.

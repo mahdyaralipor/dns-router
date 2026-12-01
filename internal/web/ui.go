@@ -140,6 +140,7 @@ var indexHTML = []byte(`<!doctype html>
   .dns-form{display:grid;grid-template-columns:1fr auto;gap:6px}
   .dns-form input{flex:1;min-width:0;height:42px;padding:0 11px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);color:var(--text);font:12.5px/1 ui-monospace,Menlo,monospace;outline:none}
   .dns-form input:focus{border-color:rgba(198,244,50,.45);box-shadow:0 0 0 3px rgba(198,244,50,.08)}
+  #usageLabel{grid-column:1/-1;margin-top:2px}
   #usageurl{grid-column:1/-1}
   #dnsForm button{grid-column:2;grid-row:1}
   .dns-form button{height:42px;padding:0 14px;border:0;border-radius:10px;background:var(--accent);color:#0A0D0E;font-size:13px;font-weight:800;cursor:pointer}
@@ -266,7 +267,7 @@ var indexHTML = []byte(`<!doctype html>
       DNS هوشمند
     </div>
     <button class="iconbtn" type="button" id="settingsBtn" aria-label="تنظیمات" aria-haspopup="dialog" aria-controls="settingsModal">
-      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
     </button>
   </header>
 
@@ -377,10 +378,11 @@ var indexHTML = []byte(`<!doctype html>
       <label class="set-label" for="customdns">DNS سفارشی</label>
       <form class="dns-form" id="dnsForm">
         <input id="customdns" dir="ltr" placeholder="1.1.1.1, 8.8.8.8 یا https://…" autocomplete="off">
-        <input id="usageurl" dir="ltr" placeholder="پنل مصرف (اختیاری) — https://…" autocomplete="off" aria-label="آدرس پنل مصرف">
+        <label class="set-label" id="usageLabel" for="usageurl">پنل مصرف (اختیاری)</label>
+        <input id="usageurl" dir="ltr" placeholder="https://…" autocomplete="off">
         <button type="submit">ذخیره</button>
       </form>
-      <p class="hint">چند آدرس DNS را با کاما جدا کن. بدون DNS سفارشی، همه‌چیز از DNS سیستم می‌رود. برای نمایش مصرف، آدرس پنل همان سرویس را بگذار (توکن: /etc/dnsrouter/dns-token).</p>
+      <p class="hint">چند آدرس DNS را با کاما جدا کن. برای نمایش مصرف، آدرس پایهٔ پنل همان سرویس را بگذار (توکن: /etc/dnsrouter/dns-token)؛ خالی یعنی بدون نمایش مصرف.</p>
     </div>
 
     <div class="set-block">
