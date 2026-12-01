@@ -54,10 +54,13 @@ var indexHTML = []byte(`<!doctype html>
 
   /* ---------- board ---------- */
   .board{display:flex;align-items:stretch;padding:28px;min-height:526px;background:rgba(18,19,22,.7);border:1px solid var(--line);border-radius:32px}
-  .rules-col{flex:0 0 400px;display:flex;flex-direction:column;min-width:0;min-height:468px}
-  .routes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+  .rules-col{flex:0 0 400px;display:flex;flex-direction:column;min-width:0;min-height:468px;max-height:468px}
+  .routes{list-style:none;margin:0;padding:0 4px 0 0;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#2C2F35 transparent}
+  .routes::-webkit-scrollbar{width:6px}
+  .routes::-webkit-scrollbar-button{display:none}
+  .routes::-webkit-scrollbar-thumb{background:#2C2F35;border-radius:999px}
 
-  .route{position:relative;display:flex;align-items:center;gap:14px;height:68px;padding:0 18px;background:var(--panel);border:1px solid var(--line);border-radius:18px;transition:border-color .15s,box-shadow .15s,background .15s}
+  .route{position:relative;display:flex;align-items:center;gap:14px;height:68px;flex-shrink:0;padding:0 18px;background:var(--panel);border:1px solid var(--line);border-radius:18px;transition:border-color .15s,box-shadow .15s,background .15s}
   .route.to-custom{border-color:rgba(198,244,50,.5);box-shadow:0 0 28px rgba(198,244,50,.08)}
   .route .av{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center;border:1px solid #2C2F35;border-radius:12px;background:var(--panel2);color:var(--muted);font:700 16px/1 Inter,system-ui,sans-serif}
   .route.to-custom .av{color:var(--accent);border-color:rgba(198,244,50,.45)}
@@ -210,7 +213,7 @@ var indexHTML = []byte(`<!doctype html>
     .board{flex-direction:column;padding:20px;gap:16px;min-height:0}
     .rules-col{flex:1 1 auto;min-height:0}
     .wires{display:none}
-    .dns-col{flex:none;min-height:0}
+    .dns-col{flex:none;min-height:0;order:-1}
     .lime{height:auto;gap:18px}
     .sys{height:auto}
   }
@@ -488,9 +491,12 @@ function drawWires() {
   var system = z($('sysCard'), 30);
 
   var on = [], off = [];
-  var rows = document.querySelectorAll('#rules .route');
+  var list = $('rules');
+  var lb = list.getBoundingClientRect();
+  var rows = list.querySelectorAll('.route');
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i].getBoundingClientRect();
+    if (r.bottom < lb.top || r.top > lb.bottom) continue;
     var item = { y: r.top + r.height / 2 - box.top, custom: rows[i].classList.contains('to-custom') };
     (item.custom ? on : off).push(item);
   }
@@ -530,6 +536,7 @@ function render() {
     return !x.r.mode || x.r.mode === cfg.mode;
   });
   var ul = $('rules');
+  var keepTop = ul.scrollTop;
   ul.textContent = '';
   var shown = 0;
   var active = 0;
@@ -555,6 +562,7 @@ function render() {
     var nm = document.createElement('div');
     nm.className = 'rname';
     nm.textContent = name;
+    nm.title = name;
     var meta = document.createElement('div');
     meta.className = 'rmeta';
     meta.textContent = (r.type === 'app' ? 'برنامه' : 'سایت') + ' · ' + (custom ? 'از DNS شما' : 'DNS سیستم');
@@ -576,6 +584,7 @@ function render() {
     li.append(av, tx, del, sw);
     ul.append(li);
   });
+  ul.scrollTop = keepTop;
 
   var empty = $('empty');
   empty.hidden = shown > 0;
@@ -711,6 +720,7 @@ async function setMode(m) {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ mode: m })
     });
+    $('rules').scrollTop = 0;
     render();
     say(m === 'blacklist' ? 'حالت لیست سیاه فعال شد' : 'حالت لیست سفید فعال شد');
   } catch (e) { say(e.message, false); }
@@ -726,7 +736,10 @@ function setFilter(f) {
 }
 
 document.querySelectorAll('.tab').forEach(function (t) {
-  t.onclick = function () { setFilter(t.getAttribute('data-f')); };
+  t.onclick = function () {
+    $('rules').scrollTop = 0;
+    setFilter(t.getAttribute('data-f'));
+  };
 });
 document.querySelectorAll('.mode').forEach(function (b) {
   b.onclick = function () { setMode(b.getAttribute('data-m')); };
@@ -773,6 +786,7 @@ async function submitDomain() {
     $('rvalue').value = '';
     updateDomainPreview();
     setFilter('all');
+    $('rules').scrollTop = $('rules').scrollHeight;
     say('سایت «' + v + '» اضافه شد ✓');
   } catch (e) { say(e.message, false); }
 }
@@ -913,6 +927,7 @@ async function addApp(name, display) {
       body: JSON.stringify({ type: 'app', value: name })
     });
     setFilter('all');
+    $('rules').scrollTop = $('rules').scrollHeight;
     renderApps();
     say('برنامه «' + display + '» ' + (enabling ? 'فعال شد' : 'اضافه شد') + ' ✓');
   } catch (e) { say(e.message, false); }
@@ -1109,6 +1124,11 @@ window.addEventListener('focus', function () { loadUsage(); });
 document.addEventListener('visibilitychange', function () {
   if (!document.hidden) { loadUsage(); }
 });
+var wireRaf = 0;
+$('rules').addEventListener('scroll', function () {
+  if (wireRaf) return;
+  wireRaf = requestAnimationFrame(function () { wireRaf = 0; drawWires(); });
+}, {passive: true});
 window.addEventListener('resize', function () { requestAnimationFrame(drawWires); });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { drawWires(); });
 </script>
