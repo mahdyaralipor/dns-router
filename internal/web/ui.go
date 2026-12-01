@@ -380,7 +380,7 @@ var indexHTML = []byte(`<!doctype html>
         <input id="usageurl" dir="ltr" placeholder="https://…" autocomplete="off">
         <button type="submit">ذخیره</button>
       </form>
-      <p class="hint">آدرس پایهٔ پنل همان سرویس DNS برای نمایش مصرف (توکن: /etc/dnsrouter/dns-token)؛ خالی یعنی بدون نمایش مصرف.</p>
+      <p class="hint">آدرس پایهٔ پنل همان سرویس DNS برای نمایش مصرف (توکن: فایل dns-token کنار config.json)؛ خالی یعنی بدون نمایش مصرف.</p>
     </div>
   </div>
 </div>
@@ -1059,7 +1059,7 @@ async function loadUsage() {
       $('usagePanel').hidden = false;
       $('xuMsg').hidden = false;
       $('xuMsg').textContent = r.reason === 'no_token'
-        ? 'توکن پنل مصرف تنظیم نشده است. آن را در /etc/dnsrouter/dns-token با مجوز 600 بگذار.'
+        ? 'توکن پنل مصرف تنظیم نشده است. فایل dns-token را کنار config.json بگذار.'
         : 'خواندن مصرف از پنل سرویس DNS ممکن نشد.';
       $('xuRing').style.setProperty('--p', 0);
       $('xuPercent').textContent = '—';
