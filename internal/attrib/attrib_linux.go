@@ -104,3 +104,29 @@ func isDigits(s string) bool {
 	}
 	return len(s) > 0
 }
+
+// listProcesses returns comm for every readable user process. Kernel threads
+// and zombies have an empty cmdline and never send DNS queries, so skip them;
+// the router itself is skipped too.
+func listProcesses() []string {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() || !isDigits(e.Name()) {
+			continue
+		}
+		cmd, err := os.ReadFile(filepath.Join("/proc", e.Name(), "cmdline"))
+		if err != nil || len(cmd) == 0 {
+			continue
+		}
+		n := comm(e.Name())
+		if n == "" || n == "dnsrouter" {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
+}

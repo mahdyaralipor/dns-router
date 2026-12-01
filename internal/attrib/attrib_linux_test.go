@@ -37,3 +37,22 @@ func TestProcessNameUnknownPort(t *testing.T) {
 		t.Errorf("expected \"\" for closed port, got %q", got)
 	}
 }
+
+func TestListProcesses(t *testing.T) {
+	names := ListProcesses()
+	if len(names) == 0 {
+		t.Fatal("expected at least one running process")
+	}
+	// sorted case-insensitively + de-duplicated + no empty names
+	for i, n := range names {
+		if n == "" {
+			t.Fatal("empty process name")
+		}
+		if i > 0 {
+			a, b := strings.ToLower(names[i-1]), strings.ToLower(n)
+			if a >= b {
+				t.Fatalf("not sorted/unique: %q then %q", names[i-1], n)
+			}
+		}
+	}
+}

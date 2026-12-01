@@ -3,6 +3,7 @@
 package proxy
 
 import (
+	"fmt"
 	"log"
 	"net"
 	"strings"
@@ -78,21 +79,30 @@ func (s *Server) handle(w dns.ResponseWriter, r *dns.Msg) {
 
 	cfg := s.CfgFn()
 	upstreams := defaultUpstreams
-	custom := ""
+	var customs []string
+	paused := false
 	var rs []rules.Rule
+	mode := config.ModeWhitelist
 	if cfg != nil {
-		custom = strings.TrimSpace(cfg.CustomDNS)
+		customs = config.SplitUpstreams(cfg.CustomDNS)
+		paused = cfg.Paused
 		rs = cfg.Rules
+		if cfg.Mode != "" {
+			mode = cfg.Mode
+		}
 		if len(cfg.DefaultUpstreams) > 0 {
 			upstreams = cfg.DefaultUpstreams
 		}
 	}
+	blacklist := mode == config.ModeBlacklist
 
-	useCustom := custom != "" && rules.Match(rs, proc, qname)
+	// Whitelist: a listed item → custom. Blacklist: a listed item → system,
+	// everything else → custom. Each mode only sees its own list.
+	useCustom := len(customs) > 0 && !paused && (rules.Match(rs, mode, proc, qname) != blacklist)
 	target := upstreams
 	route := "default"
 	if useCustom {
-		target = []string{custom}
+		target = customs
 		route = "custom"
 	}
 	s.lastRoute.Store(route)
@@ -108,14 +118,51 @@ func (s *Server) handle(w dns.ResponseWriter, r *dns.Msg) {
 	}
 }
 
-// exchange forwards msg to the first upstream that answers (UDP then TCP on truncation).
-func (s *Server) exchange(msg *dns.Msg, upstreams []string) *dns.Msg {
-	for _, up := range upstreams {
-		if resp := exchangeOne(msg, up); resp != nil {
-			return resp
-		}
+// Probe checks that upstream really resolves: a REFUSED/SERVFAIL answer is
+// not a working DNS, so the UI badge stays honest.
+func Probe(upstream string) error {
+	m := new(dns.Msg)
+	m.SetQuestion("example.com.", dns.TypeA)
+	resp := exchangeOne(m, upstream)
+	if resp == nil {
+		return fmt.Errorf("no answer from %s", upstream)
+	}
+	if resp.Rcode != dns.RcodeSuccess {
+		return fmt.Errorf("%s answered %s", upstream, dns.RcodeToString[resp.Rcode])
 	}
 	return nil
+}
+
+// ProbeAny is Probe over a fallback list: healthy when at least one answers.
+func ProbeAny(upstreams []string) error {
+	var err error
+	for _, up := range upstreams {
+		if err = Probe(up); err == nil {
+			return nil
+		}
+	}
+	if err == nil {
+		err = fmt.Errorf("no upstream configured")
+	}
+	return err
+}
+
+// exchange forwards msg to the first upstream that gives a real answer. A
+// REFUSED/SERVFAIL server is treated as unavailable so a second DNS can answer.
+func (s *Server) exchange(msg *dns.Msg, upstreams []string) *dns.Msg {
+	var last *dns.Msg
+	for _, up := range upstreams {
+		resp := exchangeOne(msg, up)
+		if resp == nil {
+			continue
+		}
+		if resp.Rcode == dns.RcodeServerFailure || resp.Rcode == dns.RcodeRefused {
+			last = resp
+			continue
+		}
+		return resp
+	}
+	return last
 }
 
 func exchangeOne(msg *dns.Msg, upstream string) *dns.Msg {

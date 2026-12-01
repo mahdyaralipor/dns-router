@@ -70,6 +70,146 @@ func query(t *testing.T, proxyAddr, qname string) net.IP {
 }
 
 // E2E: matched app/domain → custom DNS; everything else → default upstream.
+func TestProbe(t *testing.T) {
+	addr, closeFn := startFakeUpstream(t, "9.9.9.9")
+	defer closeFn()
+	if err := Probe(addr); err != nil {
+		t.Fatalf("Probe(live upstream) = %v, want nil", err)
+	}
+
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := pc.LocalAddr().String()
+	pc.Close()
+	if err := Probe(dead); err == nil {
+		t.Error("Probe(closed port) = nil, want error")
+	}
+}
+
+func TestProbeRefusedIsUnhealthy(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetRcode(r, dns.RcodeRefused)
+		w.WriteMsg(m)
+	})}
+	go srv.ActivateAndServe()
+	defer srv.Shutdown()
+
+	if err := Probe(pc.LocalAddr().String()); err == nil {
+		t.Error("Probe(REFUSED server) = nil, want error")
+	}
+}
+
+// Two custom servers: a dead first one and a REFUSED second one are skipped,
+// so the third (live) answers.
+func TestCustomDNSFallback(t *testing.T) {
+	live, closeLive := startFakeUpstream(t, "9.9.9.9")
+	defer closeLive()
+
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := pc.LocalAddr().String()
+	pc.Close()
+
+	rpc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refuse := &dns.Server{PacketConn: rpc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetRcode(r, dns.RcodeRefused)
+		w.WriteMsg(m)
+	})}
+	go refuse.ActivateAndServe()
+	defer refuse.Shutdown()
+	refused := rpc.LocalAddr().String()
+
+	cfg := &config.Config{
+		CustomDNS:        dead + ", " + refused + ", " + live,
+		DefaultUpstreams: []string{dead},
+		Rules:            []rules.Rule{{Type: "domain", Value: "chatgpt.com", Enabled: true}},
+	}
+	_, addr := startProxy(t, cfg, nil)
+	if got := query(t, addr, "chatgpt.com"); got.String() != "9.9.9.9" {
+		t.Errorf("matched query got %s, want 9.9.9.9 (live custom DNS)", got)
+	}
+
+	if err := ProbeAny([]string{dead, refused, live}); err != nil {
+		t.Errorf("ProbeAny(dead, refused, live) = %v, want nil", err)
+	}
+	if err := ProbeAny([]string{dead, refused}); err == nil {
+		t.Error("ProbeAny(dead, refused) = nil, want error")
+	}
+}
+
+// Blacklist mode: listed items bypass the custom DNS, everything else uses it.
+func TestBlacklistRouting(t *testing.T) {
+	customAddr, closeCustom := startFakeUpstream(t, "9.9.9.9")
+	defAddr, closeDef := startFakeUpstream(t, "1.1.1.1")
+	t.Cleanup(closeCustom)
+	t.Cleanup(closeDef)
+
+	cfg := &config.Config{
+		Mode:             config.ModeBlacklist,
+		CustomDNS:        customAddr,
+		DefaultUpstreams: []string{defAddr},
+		Rules:            []rules.Rule{{Type: "domain", Value: "chatgpt.com", Enabled: true}},
+	}
+	s, addr := startProxy(t, cfg, func(net.Addr) string { return "chrome" })
+
+	if got := query(t, addr, "chatgpt.com"); got.String() != "1.1.1.1" {
+		t.Errorf("listed query got %s, want 1.1.1.1 (system DNS)", got)
+	}
+	if r, _ := s.LastRouteLoad(); r != "default" {
+		t.Errorf("route = %q, want default", r)
+	}
+	if got := query(t, addr, "example.com"); got.String() != "9.9.9.9" {
+		t.Errorf("unlisted query got %s, want 9.9.9.9 (custom DNS)", got)
+	}
+	if r, _ := s.LastRouteLoad(); r != "custom" {
+		t.Errorf("route = %q, want custom", r)
+	}
+}
+
+// Each mode reads only its own list: a whitelist entry must not act as a
+// bypass after switching to blacklist, and disabled entries stay on custom.
+func TestModeRulesAreSeparated(t *testing.T) {
+	customAddr, closeCustom := startFakeUpstream(t, "9.9.9.9")
+	defAddr, closeDef := startFakeUpstream(t, "1.1.1.1")
+	t.Cleanup(closeCustom)
+	t.Cleanup(closeDef)
+
+	cfg := &config.Config{
+		Mode:             config.ModeBlacklist,
+		CustomDNS:        customAddr,
+		DefaultUpstreams: []string{defAddr},
+		Rules: []rules.Rule{
+			{Type: "domain", Value: "white.example", Mode: "whitelist", Enabled: true},
+			{Type: "domain", Value: "bypass.example", Mode: "blacklist", Enabled: true},
+			{Type: "domain", Value: "off.example", Mode: "blacklist", Enabled: false},
+		},
+	}
+	_, addr := startProxy(t, cfg, nil)
+
+	if got := query(t, addr, "white.example"); got.String() != "9.9.9.9" {
+		t.Errorf("whitelist entry in blacklist mode got %s, want custom DNS", got)
+	}
+	if got := query(t, addr, "bypass.example"); got.String() != "1.1.1.1" {
+		t.Errorf("enabled blacklist entry got %s, want system DNS", got)
+	}
+	if got := query(t, addr, "off.example"); got.String() != "9.9.9.9" {
+		t.Errorf("disabled blacklist entry got %s, want custom DNS", got)
+	}
+}
+
 func TestRoutingEndToEnd(t *testing.T) {
 	customAddr, closeCustom := startFakeUpstream(t, "9.9.9.9")
 	defAddr, closeDef := startFakeUpstream(t, "1.1.1.1")
@@ -117,7 +257,15 @@ func TestRoutingEndToEnd(t *testing.T) {
 		t.Errorf("disabled-rule query got %s, want 1.1.1.1 (default)", got)
 	}
 
-	// 5) no proc resolver at all (domain-only mode) still works
+	// 5) paused config sends even matched traffic to default
+	cfg.Rules = []rules.Rule{{Type: "domain", Value: "chatgpt.com", Enabled: true}}
+	cfg.Paused = true
+	if got := query(t, addr, "chatgpt.com"); got.String() != "1.1.1.1" {
+		t.Errorf("paused query got %s, want 1.1.1.1 (default)", got)
+	}
+	cfg.Paused = false
+
+	// 6) no proc resolver at all (domain-only mode) still works
 	s2, addr2 := startProxy(t, cfg, nil)
 	_ = s2
 	if got := query(t, addr2, "example.org"); got.String() != "1.1.1.1" {

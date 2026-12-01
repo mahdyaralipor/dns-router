@@ -126,3 +126,28 @@ func processName(pid uint32) string {
 	nameCache[pid] = base
 	return base
 }
+
+// listProcesses enumerates running processes via a Toolhelp32 snapshot,
+// returning image base names without ".exe".
+func listProcesses() []string {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer windows.CloseHandle(snap)
+
+	var pe windows.ProcessEntry32
+	pe.Size = uint32(unsafe.Sizeof(pe))
+	var out []string
+	for err := windows.Process32First(snap, &pe); err == nil; err = windows.Process32Next(snap, &pe) {
+		name := windows.UTF16ToString(pe.ExeFile[:])
+		if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+			name = name[i+1:]
+		}
+		if len(name) > 4 && strings.EqualFold(name[len(name)-4:], ".exe") {
+			name = name[:len(name)-4]
+		}
+		out = append(out, name)
+	}
+	return out
+}
