@@ -670,7 +670,6 @@ async function saveUsage(value) {
 }
 
 async function toggleRule(i) {
-  if (cfg.paused) return say('اول پاور را روشن کن', false);
   try {
     cfg = await api('/api/rules/' + i + '/toggle', { method: 'POST' });
     render();
