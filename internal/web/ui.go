@@ -55,10 +55,14 @@ var indexHTML = []byte(`<!doctype html>
   /* ---------- board ---------- */
   .board{display:flex;align-items:stretch;padding:28px;min-height:526px;background:rgba(18,19,22,.7);border:1px solid var(--line);border-radius:32px}
   .rules-col{flex:0 0 400px;display:flex;flex-direction:column;min-width:0;min-height:468px;max-height:468px}
-  .routes{list-style:none;margin:0;padding:0 4px 0 0;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#2C2F35 transparent}
-  .routes::-webkit-scrollbar{width:6px}
-  .routes::-webkit-scrollbar-button{display:none}
-  .routes::-webkit-scrollbar-thumb{background:#2C2F35;border-radius:999px}
+  .routes,.apps,.sheet{scrollbar-width:thin;scrollbar-color:transparent transparent}
+  .routes.is-scrolling,.apps.is-scrolling,.sheet.is-scrolling{scrollbar-color:rgba(244,242,236,.18) transparent}
+  .routes::-webkit-scrollbar,.apps::-webkit-scrollbar,.sheet::-webkit-scrollbar{width:6px;height:6px}
+  .routes::-webkit-scrollbar-button,.apps::-webkit-scrollbar-button,.sheet::-webkit-scrollbar-button{display:none}
+  .routes::-webkit-scrollbar-track,.apps::-webkit-scrollbar-track,.sheet::-webkit-scrollbar-track{background:transparent}
+  .routes::-webkit-scrollbar-thumb,.apps::-webkit-scrollbar-thumb,.sheet::-webkit-scrollbar-thumb{background:transparent;border-radius:999px}
+  .routes.is-scrolling::-webkit-scrollbar-thumb,.apps.is-scrolling::-webkit-scrollbar-thumb,.sheet.is-scrolling::-webkit-scrollbar-thumb{background:rgba(244,242,236,.18)}
+  .routes{list-style:none;margin:0;padding:0 4px 0 0;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 
   .route{position:relative;display:flex;align-items:center;gap:14px;height:68px;flex-shrink:0;padding:0 18px;background:var(--panel);border:1px solid var(--line);border-radius:18px;transition:border-color .15s,box-shadow .15s,background .15s}
   .route.to-custom{border-color:rgba(198,244,50,.5);box-shadow:0 0 28px rgba(198,244,50,.08)}
@@ -1129,6 +1133,15 @@ window.addEventListener('focus', function () { loadUsage(); });
 document.addEventListener('visibilitychange', function () {
   if (!document.hidden) { loadUsage(); }
 });
+// Scrollbars stay invisible until a list actually scrolls, then fade back.
+var sbTimers = new WeakMap();
+document.addEventListener('scroll', function (e) {
+  var el = e.target;
+  if (!el || !el.classList || !el.matches('.routes,.apps,.sheet')) return;
+  el.classList.add('is-scrolling');
+  clearTimeout(sbTimers.get(el));
+  sbTimers.set(el, setTimeout(function () { el.classList.remove('is-scrolling'); }, 700));
+}, true);
 var wireRaf = 0;
 $('rules').addEventListener('scroll', function () {
   if (wireRaf) return;
