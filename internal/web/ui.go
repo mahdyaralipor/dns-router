@@ -81,8 +81,9 @@ var indexHTML = []byte(`<!doctype html>
   .wires{position:relative;flex:1 1 120px;min-width:120px}
   .wires svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   @keyframes flow{to{stroke-dashoffset:-28}}
+  @keyframes flowSys{to{stroke-dashoffset:-24}}
   .wires .fl{stroke-dasharray:6 8;animation:flow 1.1s linear infinite}
-  .wires .fo{stroke-dasharray:5 7;opacity:.8}
+  .wires .fo{stroke-dasharray:5 7;opacity:.8;animation:flowSys 1.65s linear infinite}
 
   .dns-col{flex:0 0 300px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:468px}
 
