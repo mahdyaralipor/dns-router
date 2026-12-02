@@ -1,3 +1,4 @@
 .playwright-mcp/
 config.json
 *.log
+bin/*.deb

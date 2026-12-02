@@ -10,6 +10,17 @@
 
 هیچ VPN/پروکسی/تونلی در کار نیست؛ فقط DNS. ویندوز و لینوکس.
 
+## نصب با پکیج دبیان (اوبونتو/دبیان)
+
+```bash
+sudo dpkg -i dnsrouter_*_amd64.deb
+sudo systemctl enable --now dnsrouter    # DNS سیستم را وصل می‌کند
+# برگشت به DNS قبلی:
+sudo systemctl disable --now dnsrouter
+```
+
+باینری در `/usr/bin/dnsrouter` نصب می‌شود و یونیت systemd همراه پکیج است. نصب پکیج به‌تنهایی DNS را تغییر نمی‌دهد؛ فقط با `enable --now` (یا اجرای صریح `dnsrouter install`) وصل می‌شود.
+
 ## شروع سریع (لینوکس)
 
 ```bash
@@ -81,4 +92,5 @@ sudo ./bin/dnsrouter uninstall        # هر وقت خواستی برگردون�
 go test ./...        # همه تست‌ها روی پوشه موقت / سوکت موقت — سیستم واقعی دست نمی‌خوره
 GOOS=windows go vet ./...
 ./build.sh           # بیلد هر دو پلتفرم
+./build-deb.sh 1.0.11  # پکیج دبیان → bin/dnsrouter_1.0.11_amd64.deb
 ```
