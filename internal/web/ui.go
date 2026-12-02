@@ -88,7 +88,6 @@ var indexHTML = []byte(`<!doctype html>
   @keyframes flowSys{to{stroke-dashoffset:-24}}
   .wires .fl{stroke-dasharray:6 8;animation:flow 1.1s linear infinite}
   .wires .fo{stroke-dasharray:5 7;opacity:.8;animation:flowSys 1.65s linear infinite}
-  .wires .fd{stroke-dasharray:6 8;opacity:.28}
 
   .dns-col{flex:0 0 300px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:468px}
 
@@ -493,8 +492,9 @@ function drawWires() {
     var r = el.getBoundingClientRect();
     return { top: r.top - box.top + pad, bottom: r.bottom - box.top - pad };
   }
-  var custom = z($('dnsCard'), 64);
-  var system = z($('sysCard'), 30);
+  var customZone = z($('dnsCard'), 64);
+  var systemZone = z($('sysCard'), 30);
+  var paused = !!(cfg && cfg.paused);
 
   var on = [], off = [];
   var list = $('rules');
@@ -503,28 +503,28 @@ function drawWires() {
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i].getBoundingClientRect();
     if (r.bottom < lb.top || r.top > lb.bottom) continue;
-    var item = { y: r.top + r.height / 2 - box.top, custom: rows[i].classList.contains('to-custom'), dormant: rows[i].classList.contains('dormant') };
-    (item.custom ? on : off).push(item);
+    // Power off means every query falls back to the system DNS, so no trace
+    // should point at the custom card while paused.
+    var toCustom = rows[i].classList.contains('to-custom') && !paused;
+    (toCustom ? on : off).push({ y: r.top + r.height / 2 - box.top, custom: toCustom });
   }
 
   function fan(list, zone) {
     var top = zone.top, span = Math.max(8, zone.bottom - zone.top);
     return list.map(function (item, i) {
       var t = list.length === 1 ? 0.5 : (i + 0.5) / list.length;
-      return { y1: item.y, y2: top + span * t, custom: item.custom, dormant: item.dormant };
+      return { y1: item.y, y2: top + span * t, custom: item.custom };
     });
   }
 
   var html = '';
-  fan(on, custom).concat(fan(off, system)).forEach(function (p) {
+  fan(on, customZone).concat(fan(off, systemZone)).forEach(function (p) {
     var c = (w / 2).toFixed(1);
     var d = 'M' + w + ' ' + p.y1.toFixed(1) +
             ' C' + c + ' ' + p.y1.toFixed(1) +
             ', ' + c + ' ' + p.y2.toFixed(1) +
             ', 0 ' + p.y2.toFixed(1);
-    if (p.dormant) {
-      html += '<path class="fd" d="' + d + '" fill="none" stroke="#C6F432" stroke-width="2"/>';
-    } else if (p.custom) {
+    if (p.custom) {
       html += '<path d="' + d + '" fill="none" stroke="#C6F432" stroke-width="8" opacity=".14"/>';
       html += '<path class="fl" d="' + d + '" fill="none" stroke="#C6F432" stroke-width="2"/>';
     } else {
@@ -553,13 +553,12 @@ function render() {
     var r = x.r, i = x.i;
     var on = r.enabled;                       // the rule itself is switched on
     var custom = !!cfg.custom_dns && (on !== black); // its target once the power is on
-    var dormant = custom && paused;           // wired to custom DNS but powered off
     if (r.enabled) active++;
     if (filter !== 'all' && r.type !== filter) return;
     shown++;
 
     var li = document.createElement('li');
-    li.className = 'route' + (custom ? ' to-custom' : '') + (dormant ? ' dormant' : '');
+    li.className = 'route' + (custom ? ' to-custom' : '');
 
     var name = r.type === 'app' ? (labels[r.value.toLowerCase()] || r.value) : r.value;
     var av = document.createElement('span');
@@ -574,7 +573,14 @@ function render() {
     nm.title = name;
     var meta = document.createElement('div');
     meta.className = 'rmeta';
-    meta.textContent = (r.type === 'app' ? 'برنامه' : 'سایت') + ' · ' + (custom ? (dormant ? 'از DNS شما · خاموش' : 'از DNS شما') : 'DNS سیستم');
+    // Paused: even custom routes fall back to the system DNS. Blacklist: an
+    // off route is outside the blacklist, so it still goes through the custom
+    // DNS — say that out loud instead of looking like a disabled route.
+    var target = custom
+      ? (paused ? 'DNS سیستم · پاور خاموش'
+        : (black ? 'از DNS شما · خارج از لیست سیاه' : 'از DNS شما'))
+      : 'DNS سیستم';
+    meta.textContent = (r.type === 'app' ? 'برنامه' : 'سایت') + ' · ' + target;
     tx.append(nm, meta);
 
     var del = document.createElement('button');
@@ -617,7 +623,9 @@ function render() {
   document.querySelectorAll('.mode').forEach(function (b) {
     b.setAttribute('aria-pressed', b.getAttribute('data-m') === (black ? 'blacklist' : 'whitelist') ? 'true' : 'false');
   });
-  $('sysNote').textContent = black ? 'فقط موارد لیست‌شده' : 'بقیه ترافیک · بدون هیچ تغییری';
+  $('sysNote').textContent = paused
+    ? 'همهٔ ترافیک · پاور خاموش'
+    : (black ? 'فقط مسیرهای روشن لیست سیاه' : 'بقیه ترافیک · بدون هیچ تغییری');
   $('dnsVal').textContent = cfg.custom_dns || '—';
   $('dnsVal').title = cfg.custom_dns ? 'ویرایش DNS سفارشی: ' + cfg.custom_dns : 'ویرایش DNS سفارشی';
   $('dnsState').textContent = state;
@@ -691,7 +699,9 @@ async function toggleRule(i) {
   try {
     cfg = await api('/api/rules/' + i + '/toggle', { method: 'POST' });
     render();
-    say(cfg.rules[i].enabled ? 'فعال شد' : 'غیرفعال شد');
+    var r = cfg.rules[i];
+    say((r.enabled ? 'فعال شد' : 'غیرفعال شد') +
+      (r.type === 'app' ? ' · برای اعمال، برنامه را ببند و باز کن' : ''));
   } catch (e) { say(e.message, false); }
 }
 
