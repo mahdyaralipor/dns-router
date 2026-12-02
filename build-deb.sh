@@ -17,7 +17,15 @@ trap 'rm -rf "$stage"' EXIT
 pkg="$stage/dnsrouter"
 
 install -Dm755 bin/dnsrouter "$pkg/usr/bin/dnsrouter"
+install -Dm755 deploy/dnsrouter-app "$pkg/usr/bin/dnsrouter-app"
+install -Dm644 deploy/dnsrouter.desktop "$pkg/usr/share/applications/dnsrouter.desktop"
 install -Dm644 README.md "$pkg/usr/share/doc/dnsrouter/README.md"
+for size in 48 64 128 256 512; do
+  install -Dm644 "deploy/icons/hicolor/${size}x${size}/apps/dnsrouter.png" \
+    "$pkg/usr/share/icons/hicolor/${size}x${size}/apps/dnsrouter.png"
+done
+install -Dm644 deploy/icons/hicolor/scalable/apps/dnsrouter.svg \
+  "$pkg/usr/share/icons/hicolor/scalable/apps/dnsrouter.svg"
 mkdir -p "$pkg/lib/systemd/system"
 # The packaged unit uses the system path, not the source-install /usr/local one.
 sed 's#/usr/local/bin/dnsrouter#/usr/bin/dnsrouter#g' deploy/dnsrouter.service \
@@ -33,11 +41,12 @@ Section: net
 Priority: optional
 Installed-Size: $(du -sk "$pkg" | cut -f1)
 Depends: ca-certificates
+Recommends: xdg-utils
 Homepage: https://github.com/mahdyaralipor/dns-router
 Description: Per-app and per-domain split DNS router
  Routes only the DNS queries that match your app or domain rules to a
  custom resolver and keeps everything else on the system DNS. Includes a
- local web UI and a systemd unit.
+ desktop app, local web UI and a systemd unit.
 EOF
 
 cat > "$pkg/DEBIAN/postinst" <<'EOF'
@@ -45,6 +54,12 @@ cat > "$pkg/DEBIAN/postinst" <<'EOF'
 set -e
 if [ "$1" = "configure" ]; then
   systemctl daemon-reload >/dev/null 2>&1 || true
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+  fi
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+  fi
   cat <<'MSG'
 dnsrouter installed. Turn the split DNS on with:
   sudo systemctl enable --now dnsrouter
@@ -74,6 +89,12 @@ cat > "$pkg/DEBIAN/postrm" <<'EOF'
 set -e
 if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
   systemctl daemon-reload >/dev/null 2>&1 || true
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+  fi
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+  fi
 fi
 EOF
 

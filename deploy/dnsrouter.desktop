@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=DNS هوشمند
+GenericName=DNS Router
+Comment=DNS فقط برای مواردی که خودت انتخاب می‌کنی؛ بقیه از DNS سیستم
+Exec=/usr/bin/dnsrouter-app
+Icon=dnsrouter
+Terminal=false
+Categories=Network;
+Keywords=dns;router;dnsrouter;
+StartupNotify=true
+StartupWMClass=DnsRouter
