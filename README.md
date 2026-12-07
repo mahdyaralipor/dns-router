@@ -55,8 +55,8 @@ sudo ./bin/dnsrouter uninstall        # هر وقت خواستی برگردون�
 ## نصب با Installer (ویندوز)
 
 ```bash
-# ساخت (روی لینوکس: sudo apt install nsis) — خروجی: bin/dnsrouter_1.0.18_setup.exe
-./build-windows-installer.sh 1.0.18
+# ساخت (روی لینوکس: sudo apt install nsis) — خروجی: bin/dnsrouter_1.0.19_setup.exe
+./build-windows-installer.sh 1.0.19
 ```
 
 `dnsrouter_*_setup.exe` را دابل‌کلیک کن و UAC را تأیید کن. نصب‌کننده خودش همه‌چیز را انجام می‌دهد:
@@ -126,6 +126,6 @@ sudo ./bin/dnsrouter uninstall        # هر وقت خواستی برگردون�
 go test ./...        # همه تست‌ها روی پوشه موقت / سوکت موقت — سیستم واقعی دست نمی‌خوره
 GOOS=windows go vet ./...
 ./build.sh           # بیلد سرویس + پنجره برای هر دو پلتفرم
-./build-deb.sh 1.0.18  # پکیج دبیان → bin/dnsrouter_1.0.18_amd64.deb
-./build-windows-installer.sh 1.0.18  # installer ویندوز → bin/dnsrouter_1.0.18_setup.exe
+./build-deb.sh 1.0.19  # پکیج دبیان → bin/dnsrouter_1.0.19_amd64.deb
+./build-windows-installer.sh 1.0.19  # installer ویندوز → bin/dnsrouter_1.0.19_setup.exe
 ```

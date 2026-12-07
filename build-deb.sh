@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 ver="${1:-}"
 if [ -z "$ver" ]; then
-  echo "usage: ./build-deb.sh <version>   e.g. ./build-deb.sh 1.0.18" >&2
+  echo "usage: ./build-deb.sh <version>   e.g. ./build-deb.sh 1.0.19" >&2
   exit 2
 fi
 ver="${ver#v}"
