@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -45,7 +46,18 @@ func serve(args []string) {
 	listen := fs.String("listen", "127.0.0.1:53", "DNS proxy listen address (needs root for :53)")
 	ui := fs.String("ui", "127.0.0.1:8377", "web UI listen address (localhost only)")
 	cfgPath := fs.String("config", config.DefaultPath(), "config file path")
+	logPath := fs.String("log", "", "append service logs to this file")
 	fs.Parse(args)
+
+	if *logPath != "" {
+		f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			log.Printf("log file %s: %v", *logPath, err)
+		} else {
+			defer f.Close()
+			log.SetOutput(io.MultiWriter(os.Stderr, f))
+		}
+	}
 
 	initial, err := config.Load(*cfgPath)
 	if err != nil {
@@ -54,15 +66,6 @@ func serve(args []string) {
 		}
 		initial = &config.Config{}
 		log.Printf("no config yet at %s — starting empty", *cfgPath)
-	}
-
-	// Keep the OS resolver in sync with the persisted power state. install may
-	// have applied it first; a persisted off must put the original back, and a
-	// persisted on must stay pointed at us.
-	if sysdns.IsApplied("/") {
-		if err := setSystemDNS(!initial.Paused); err != nil {
-			log.Printf("sync system DNS: %v", err)
-		}
 	}
 
 	holder := &cfgHolder{c: initial}
@@ -123,6 +126,17 @@ func serve(args []string) {
 	errc := make(chan error, 2)
 	go func() { errc <- ws.Listen(*ui) }()
 	go func() { errc <- ps.ListenAndServe(*listen) }()
+
+	// Keep the OS resolver in sync with the persisted power state, but off the
+	// startup path: on Windows each adapter costs a PowerShell call, and the
+	// app window must not wait seconds for it.
+	if sysdns.IsApplied("/") {
+		go func() {
+			if err := setSystemDNS(!initial.Paused); err != nil {
+				log.Printf("sync system DNS: %v", err)
+			}
+		}()
+	}
 
 	log.Printf("proxy  : udp+tcp %s", *listen)
 	log.Printf("ui     : http://%s", *ui)

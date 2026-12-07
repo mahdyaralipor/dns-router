@@ -20,7 +20,7 @@ func init() {
 	}
 }
 
-func runWindow(url string, ok bool) {
+func runWindow(url string) {
 	// The default profile sits next to the exe, inside Program Files, which a
 	// normal (non-admin) user cannot write. Keep it per-user instead.
 	dataPath := ""
@@ -43,21 +43,39 @@ func runWindow(url string, ok bool) {
 		return
 	}
 	defer w.Destroy()
-	if ok {
-		w.Navigate(url)
-	} else {
-		w.SetHtml(offlineHTML(url))
-	}
+	w.Navigate(url)
 	w.Run()
 }
 
-// messageBox is the only way to report failure: the exe is built with
-// -H windowsgui and has no console.
+// retryDialog asks whether to wait for the service again, instead of showing
+// a web error page inside the window.
+func retryDialog() bool {
+	const (
+		mbRetryCancel = 0x05
+		mbIconError   = 0x10
+		idRetry       = 4
+	)
+	data := os.Getenv("ProgramData")
+	if data == "" {
+		data = `C:\ProgramData`
+	}
+	text := "سرویس DNS Router در دسترس نیست.\n" +
+		"سرویس پس‌زمینه هنوز بالا نیامده است. دوباره تلاش کن؟\n\n" +
+		"لاگ: " + filepath.Join(data, "dnsrouter", "dnsrouter.log")
+	return msgBox("DNS Router", text, mbRetryCancel|mbIconError) == idRetry
+}
+
 func messageBox(title, text string) {
-	const mbIconError = 0x10
+	msgBox(title, text, 0x10) // MB_ICONERROR
+}
+
+// msgBox is the only way to report failure: the exe is built with
+// -H windowsgui and has no console.
+func msgBox(title, text string, flags uintptr) uintptr {
 	user32 := windows.NewLazySystemDLL("user32.dll")
 	proc := user32.NewProc("MessageBoxW")
 	t, _ := windows.UTF16PtrFromString(title)
 	m, _ := windows.UTF16PtrFromString(text)
-	proc.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), mbIconError)
+	r, _, _ := proc.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags)
+	return r
 }

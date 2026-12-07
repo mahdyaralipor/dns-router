@@ -12,7 +12,22 @@ static void on_destroy(GtkWidget *widget, gpointer data) {
 	gtk_main_quit();
 }
 
-static int run_window(const char *title, int width, int height, const char *url, const char *html) {
+static int retry_dialog(const char *title, const char *text) {
+	if (!gtk_init_check(NULL, NULL)) {
+		return 0;
+	}
+	GtkWidget *d = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL,
+		GTK_MESSAGE_ERROR, GTK_BUTTONS_NONE, "%s", title);
+	gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", text);
+	gtk_dialog_add_button(GTK_DIALOG(d), "بستن", GTK_RESPONSE_CANCEL);
+	gtk_dialog_add_button(GTK_DIALOG(d), "تلاش دوباره", GTK_RESPONSE_YES);
+	gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_YES);
+	int r = gtk_dialog_run(GTK_DIALOG(d));
+	gtk_widget_destroy(d);
+	return r == GTK_RESPONSE_YES;
+}
+
+static int run_window(const char *title, int width, int height, const char *url) {
 	if (!gtk_init_check(NULL, NULL)) {
 		return 1;
 	}
@@ -32,11 +47,7 @@ static int run_window(const char *title, int width, int height, const char *url,
 	gdk_rgba_parse(&bg, "#0A0B0D");
 	webkit_web_view_set_background_color(WEBKIT_WEB_VIEW(view), &bg);
 	gtk_container_add(GTK_CONTAINER(win), view);
-	if (html != NULL && html[0] != '\0') {
-		webkit_web_view_load_html(WEBKIT_WEB_VIEW(view), html, NULL);
-	} else {
-		webkit_web_view_load_uri(WEBKIT_WEB_VIEW(view), url);
-	}
+	webkit_web_view_load_uri(WEBKIT_WEB_VIEW(view), url);
 	gtk_widget_show_all(win);
 	gtk_main();
 	return 0;
@@ -49,17 +60,20 @@ import (
 	"unsafe"
 )
 
-func runWindow(url string, ok bool) {
+func runWindow(url string) {
 	title := C.CString("DNS Router")
 	defer C.free(unsafe.Pointer(title))
 	curi := C.CString(url)
 	defer C.free(unsafe.Pointer(curi))
-	var html *C.char
-	if !ok {
-		html = C.CString(offlineHTML(url))
-		defer C.free(unsafe.Pointer(html))
-	}
-	if C.run_window(title, 1180, 820, curi, html) != 0 {
+	if C.run_window(title, 1180, 820, curi) != 0 {
 		log.Fatal("cannot open a window: no display")
 	}
+}
+
+func retryDialog() bool {
+	title := C.CString("DNS Router")
+	defer C.free(unsafe.Pointer(title))
+	text := C.CString("سرویس DNS Router در دسترس نیست.\nسرویس پس‌زمینه هنوز بالا نیامده است. دوباره تلاش کن؟")
+	defer C.free(unsafe.Pointer(text))
+	return C.retry_dialog(title, text) != 0
 }

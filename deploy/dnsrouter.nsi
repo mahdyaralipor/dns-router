@@ -76,6 +76,7 @@ Section "Install"
   ${If} $2 == ""
     StrCpy $2 "C:\ProgramData"
   ${EndIf}
+  CreateDirectory "$2\dnsrouter"
 
   ; Stop a previous install's task and process before replacing the binary.
   nsExec::ExecToLog '"$SYSDIR\schtasks.exe" /End /TN "${TASKNAME}"'
@@ -121,7 +122,7 @@ Section "Install"
   ; per-app PID attribution. No delay: the proxy binds localhost, so the window
   ; is ready as soon as the user logs in.
   DetailPrint "Registering the startup task..."
-  nsExec::ExecToStack '"$SYSDIR\schtasks.exe" /Create /TN "${TASKNAME}" /TR "\$\"$INSTDIR\dnsrouter.exe\$\" serve -listen 127.0.0.1:53 -ui 127.0.0.1:8377 -config \$\"$2\dnsrouter\config.json\$\"" /SC ONSTART /RU SYSTEM /RL HIGHEST /F'
+  nsExec::ExecToStack '"$SYSDIR\schtasks.exe" /Create /TN "${TASKNAME}" /TR "\$\"$INSTDIR\dnsrouter.exe\$\" serve -listen 127.0.0.1:53 -ui 127.0.0.1:8377 -config \$\"$2\dnsrouter\config.json\$\" -log \$\"$2\dnsrouter\dnsrouter.log\$\"" /SC ONSTART /RU SYSTEM /RL HIGHEST /F'
   Pop $0
   ${If} $0 != 0
     DetailPrint "task creation failed: $0"
@@ -148,7 +149,7 @@ Section "Install"
     DetailPrint "panel did not start; restoring DNS"
     nsExec::ExecToLog '"$INSTDIR\dnsrouter.exe" uninstall'
     ${IfNot} ${Silent}
-      MessageBox MB_ICONEXCLAMATION "برنامه بالا نیامد (پورت 53 یا 8377 اشغال است؟). DNS سیستم به حالت قبل برگشت. بعد از رفع مشکل، Task Scheduler → dnsrouter را اجرا کن."
+      MessageBox MB_ICONEXCLAMATION "برنامه بالا نیامد (پورت 53 یا 8377 اشغال است؟). DNS سیستم به حالت قبل برگشت.$\r$\n$\r$\nلاگ: $2\dnsrouter\dnsrouter.log$\r$\nبعد از رفع مشکل، Task Scheduler → dnsrouter را اجرا کن."
     ${EndIf}
     Goto panel_done
 

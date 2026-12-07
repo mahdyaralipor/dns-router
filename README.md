@@ -66,7 +66,7 @@ sudo ./bin/dnsrouter uninstall        # هر وقت خواستی برگردون�
 - یک تسک Task Scheduler با نام `dnsrouter` می‌سازد که موقع بوت با دسترسی SYSTEM اجرا می‌شود (معادل یونیت systemd)
 - پنجرهٔ برنامه را همان لحظه باز می‌کند و شورتکات منوی استارت و Startup می‌سازد
 
-حذف از Settings → Apps (یا Start Menu → حذف DNS Router) خودش تسک را پاک و DNS قبلی هر آداپتر را برمی‌گرداند. تنظیمات و قواعد در `C:\ProgramData\dnsrouter\config.json` می‌مانند. برنامه به WebView2 نیاز دارد؛ روی ویندوز ۱۰/۱۱ از قبل نصب است.
+حذف از Settings → Apps (یا Start Menu → حذف DNS Router) خودش تسک را پاک و DNS قبلی هر آداپتر را برمی‌گرداند. تنظیمات و قواعد در `C:\ProgramData\dnsrouter\config.json` می‌مانند. برنامه به WebView2 نیاز دارد؛ روی ویندوز ۱۰/۱۱ از قبل نصب است. اگر سرویس بالا نیامد، لاگ آن در `C:\ProgramData\dnsrouter\dnsrouter.log` است.
 
 > این installer امضای دیجیتال ندارد؛ ویندوز ممکن است SmartScreen نشان دهد (More info → Run anyway). فقط ۶۴-بیتی است.
 
