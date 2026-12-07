@@ -37,16 +37,16 @@ func (s *Server) loadFor(w http.ResponseWriter) (*config.Config, bool) {
 	return c, true
 }
 
-// saveAndRespond persists c, notifies the proxy and writes the updated config.
-func (s *Server) saveAndRespond(w http.ResponseWriter, c *config.Config) {
+// save persists c and notifies the proxy; it writes the error response itself.
+func (s *Server) save(w http.ResponseWriter, c *config.Config) bool {
 	if err := c.Save(s.ConfigPath); err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
-		return
+		return false
 	}
 	if s.OnSaved != nil {
 		s.OnSaved(c)
 	}
-	writeJSON(w, 200, c)
+	return true
 }
 
 func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {

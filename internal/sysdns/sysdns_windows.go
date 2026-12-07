@@ -21,6 +21,9 @@ func IsApplied(root string) bool {
 // stateFile records each adapter's original DNS so Restore can undo Apply.
 // Written next to resolv.conf.dnsrouter.bak's spirit: %ProgramData%\dnsrouter.
 func stateFile(root string) string {
+	if pd := os.Getenv("ProgramData"); pd != "" {
+		return filepath.Join(pd, "dnsrouter", "state.json")
+	}
 	return filepath.Join(root, "ProgramData", "dnsrouter", "state.json")
 }
 
@@ -71,35 +74,62 @@ func Apply(root, proxyAddr string) error {
 	}
 
 	st := dnsState{Adapters: map[string][]string{}}
+	// Keep originals captured by the first Apply: reading them again now would
+	// capture our own 127.0.0.1 and break Restore (DNS loop).
+	if b, err := os.ReadFile(stateFile(root)); err == nil {
+		if err := json.Unmarshal(b, &st); err != nil {
+			return fmt.Errorf("read saved DNS state: %w", err)
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if st.Adapters == nil {
+		st.Adapters = map[string][]string{}
+	}
+
+	type adapterDNS struct {
+		alias   string
+		servers []string
+	}
+	var adapters []adapterDNS
 	for _, pair := range strings.Split(cur, "||") {
 		pair = strings.TrimSpace(pair)
 		if pair == "" {
 			continue
 		}
 		parts := strings.SplitN(pair, "|", 2)
-		alias := strings.TrimSpace(parts[0])
-		var orig []string
+		a := adapterDNS{alias: strings.TrimSpace(parts[0])}
 		if len(parts) == 2 {
 			for _, s := range strings.Split(parts[1], ";") {
 				if s = strings.TrimSpace(s); s != "" {
-					orig = append(orig, s)
+					a.servers = append(a.servers, s)
 				}
 			}
 		}
-		st.Adapters[alias] = orig
-
-		q := strings.ReplaceAll(alias, "'", "''")
-		if _, err := ps(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias '%s' -ServerAddresses ('%s')", q, proxyAddr)); err != nil {
-			return fmt.Errorf("set DNS on %q: %w", alias, err)
+		if _, captured := st.Adapters[a.alias]; !captured {
+			st.Adapters[a.alias] = a.servers
 		}
+		adapters = append(adapters, a)
 	}
 
+	// Persist originals before touching adapters: a failure midway must still
+	// leave Restore enough information to put every adapter back.
 	b, _ := json.MarshalIndent(st, "", "  ")
 	f := stateFile(root)
 	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(f, b, 0o644)
+	if err := os.WriteFile(f, b, 0o644); err != nil {
+		return err
+	}
+
+	for _, a := range adapters {
+		q := strings.ReplaceAll(a.alias, "'", "''")
+		if _, err := ps(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias '%s' -ServerAddresses ('%s')", q, proxyAddr)); err != nil {
+			return fmt.Errorf("set DNS on %q: %w", a.alias, err)
+		}
+	}
+	return nil
 }
 
 // Restore puts every adapter's original servers back (no-op if never applied).
@@ -116,24 +146,32 @@ func Restore(root string) error {
 	if err := json.Unmarshal(b, &st); err != nil {
 		return err
 	}
+	var firstErr error
 	for alias, servers := range st.Adapters {
 		q := strings.ReplaceAll(alias, "'", "''")
-		var arr string
+		var err error
 		if len(servers) == 0 {
 			// Original was DHCP-assigned → clear static override.
-			if _, err := ps(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias '%s' -ResetServerAddresses", q)); err != nil {
-				return fmt.Errorf("reset %q: %w", alias, err)
+			if _, err = ps(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias '%s' -ResetServerAddresses", q)); err != nil {
+				err = fmt.Errorf("reset %q: %w", alias, err)
 			}
-			continue
+		} else {
+			quoted := make([]string, len(servers))
+			for i, s := range servers {
+				quoted[i] = "'" + strings.ReplaceAll(s, "'", "''") + "'"
+			}
+			if _, err = ps(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias '%s' -ServerAddresses (%s)", q, strings.Join(quoted, ","))); err != nil {
+				err = fmt.Errorf("restore %q: %w", alias, err)
+			}
 		}
-		quoted := make([]string, len(servers))
-		for i, s := range servers {
-			quoted[i] = "'" + strings.ReplaceAll(s, "'", "''") + "'"
+		// A removed adapter (e.g. a VPN) must not block restoring the rest.
+		// Keep the state file on failure so a later uninstall can retry.
+		if err != nil && firstErr == nil {
+			firstErr = err
 		}
-		arr = strings.Join(quoted, ",")
-		if _, err := ps(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceAlias '%s' -ServerAddresses (%s)", q, arr)); err != nil {
-			return fmt.Errorf("restore %q: %w", alias, err)
-		}
+	}
+	if firstErr != nil {
+		return firstErr
 	}
 	return os.Remove(f)
 }

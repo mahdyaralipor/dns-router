@@ -31,6 +31,10 @@ type Server struct {
 
 	// lastRoute is for tests/debug: "custom" or "default".
 	lastRoute atomic.Value
+
+	// recent remembers which apps resolved a name, so a domain route change
+	// can reset the apps whose cached answer would keep the old path.
+	recent recentLog
 }
 
 func (s *Server) LastRoute() string {
@@ -45,6 +49,11 @@ func (s *Server) LastRouteLoad() (string, bool) {
 	}
 	return v.(string), true
 }
+
+// RecentApps lists the processes that resolved domain (or a subdomain) in the
+// last few minutes. The web layer uses it to reset those apps after a domain
+// route changes, since they may still reuse the old cached answer.
+func (s *Server) RecentApps(domain string) []string { return s.recent.apps(domain) }
 
 // ListenAndServe binds addr for UDP+TCP and blocks until both stop.
 func (s *Server) ListenAndServe(addr string) error {
@@ -75,6 +84,7 @@ func (s *Server) handle(w dns.ResponseWriter, r *dns.Msg) {
 	proc := ""
 	if s.ResolveProc != nil {
 		proc = s.ResolveProc(w.RemoteAddr())
+		s.recent.add(qname, proc)
 	}
 
 	cfg := s.CfgFn()

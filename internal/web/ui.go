@@ -7,7 +7,7 @@ var indexHTML = []byte(`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DNS هوشمند</title>
+<title>DNS Router</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <style>
   :root{
@@ -30,7 +30,7 @@ var indexHTML = []byte(`<!doctype html>
   .topbar{display:flex;align-items:center;justify-content:space-between}
   .brand{display:flex;align-items:center;gap:12px;color:var(--text);font-weight:700;font-size:18px}
   .brand .logo{width:36px;height:36px;flex-shrink:0;display:grid;place-items:center;border-radius:11px;background:var(--accent);color:#0A0B0D}
-  .brand .logo svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .brand .logo img{width:100%;height:100%;display:block;border-radius:inherit}
   .iconbtn{width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
   .iconbtn:hover{background:var(--line);color:var(--text)}
 
@@ -268,8 +268,8 @@ var indexHTML = []byte(`<!doctype html>
 <div class="wrap">
   <header class="topbar">
     <div class="brand">
-      <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></span>
-      DNS هوشمند
+      <span class="logo"><img src="/logo.svg" alt=""></span>
+      DNS Router
     </div>
     <button class="iconbtn" type="button" id="settingsBtn" aria-label="تنظیمات" aria-haspopup="dialog" aria-controls="settingsModal">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
@@ -324,7 +324,7 @@ var indexHTML = []byte(`<!doctype html>
           </div>
         </div>
         <div class="lime-main">
-          <button class="power" id="powerBtn" role="switch" aria-checked="false" aria-label="روشن یا خاموش کردن DNS هوشمند">
+          <button class="power" id="powerBtn" role="switch" aria-checked="false" aria-label="روشن یا خاموش کردن DNS Router">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
           </button>
           <div class="lime-state">
@@ -698,10 +698,16 @@ async function saveUsage(value) {
 async function toggleRule(i) {
   try {
     cfg = await api('/api/rules/' + i + '/toggle', { method: 'POST' });
+    var reset = cfg.reset || 0;
+    delete cfg.reset;
     render();
     var r = cfg.rules[i];
-    say((r.enabled ? 'فعال شد' : 'غیرفعال شد') +
-      (r.type === 'app' ? ' · برای اعمال، برنامه را ببند و باز کن' : ''));
+    // Name the destination, not the switch: in blacklist mode "off" means the
+    // custom DNS, and saying "disabled" made the route look like it did nothing.
+    var black = cfg.mode === 'blacklist';
+    var custom = !!cfg.custom_dns && !cfg.paused && (r.enabled !== black);
+    say('این مورد حالا از ' + (custom ? 'DNS شما' : 'DNS سیستم') + ' می‌رود' +
+      (reset ? ' · اتصال‌های باز برنامه ریست شد' : ''));
   } catch (e) { say(e.message, false); }
 }
 
@@ -725,7 +731,7 @@ async function togglePower() {
       body: JSON.stringify({ paused: !cfg.paused })
     });
     render();
-    say(cfg.paused ? 'DNS هوشمند خاموش شد' : 'DNS هوشمند روشن شد');
+    say(cfg.paused ? 'DNS Router خاموش شد' : 'DNS Router روشن شد');
     if (!cfg.paused) { health = null; checkHealth(); }
     loadUsage();
   } catch (e) { say(e.message, false); }

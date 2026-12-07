@@ -2,12 +2,14 @@ package web
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"dnsrouter/internal/attrib"
+	"dnsrouter/internal/config"
 	"dnsrouter/internal/rules"
 )
 
@@ -91,14 +93,49 @@ func (s *Server) handleAddRule(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		old.Enabled = true
-		s.saveAndRespond(w, c)
+		if !s.save(w, c) {
+			return
+		}
+		s.resetRoute(c, *old)
+		writeJSON(w, 200, c)
 		return
 	}
 	c.Rules = append(c.Rules, rule)
-	s.saveAndRespond(w, c)
+	if !s.save(w, c) {
+		return
+	}
+	s.resetRoute(c, rule)
+	writeJSON(w, 200, c)
 }
 
-// handleToggleRule flips a rule's enabled flag (row switch in the UI).
+// resetRoute resets the live connections a rule change affects, so the app
+// resolves again instead of reusing the old DNS answer. A domain rule is
+// resolved by the proxy per query, not per app, so it resets every app that
+// recently asked for that domain. Best effort: a failed reset only means the
+// app keeps the old path until its own connection or cache ends.
+func (s *Server) resetRoute(c *config.Config, rule rules.Rule) int {
+	if c.Paused || (rule.Mode != "" && rule.Mode != c.Mode) {
+		return 0
+	}
+	var (
+		n   int
+		err error
+	)
+	switch {
+	case rule.Type == "app" && s.CloseAppConns != nil:
+		n, err = s.CloseAppConns(rule.Value)
+	case rule.Type == "domain" && s.CloseDomainConns != nil:
+		n, err = s.CloseDomainConns(rule.Value)
+	}
+	if err != nil {
+		log.Printf("reset %s route: %v", rule.Value, err)
+	}
+	return n
+}
+
+// handleToggleRule flips a rule's enabled flag (row switch in the UI). When
+// the toggle changes where an app's traffic goes, its open connections are
+// reset so the new route applies without restarting the app.
 func (s *Server) handleToggleRule(w http.ResponseWriter, r *http.Request) {
 	i, err := strconv.Atoi(r.PathValue("i"))
 	if err != nil {
@@ -114,7 +151,15 @@ func (s *Server) handleToggleRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.Rules[i].Enabled = !c.Rules[i].Enabled
-	s.saveAndRespond(w, c)
+	rule := c.Rules[i]
+	if !s.save(w, c) {
+		return
+	}
+	reset := s.resetRoute(c, rule)
+	writeJSON(w, 200, struct {
+		*config.Config
+		Reset int `json:"reset"`
+	}{c, reset})
 }
 
 func (s *Server) handleDelRule(w http.ResponseWriter, r *http.Request) {
@@ -131,6 +176,11 @@ func (s *Server) handleDelRule(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "no such rule"})
 		return
 	}
+	rule := c.Rules[i]
 	c.Rules = append(c.Rules[:i], c.Rules[i+1:]...)
-	s.saveAndRespond(w, c)
+	if !s.save(w, c) {
+		return
+	}
+	s.resetRoute(c, rule)
+	writeJSON(w, 200, c)
 }

@@ -401,8 +401,12 @@ func TestDNSUsageAPIWithoutToken(t *testing.T) {
 func TestIndexServed(t *testing.T) {
 	s, _ := newTestServer(t)
 	w, _ := do(t, s.Handler(), "GET", "/", nil)
-	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte("DNS هوشمند")) {
+	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte("DNS Router")) {
 		t.Errorf("index = %d", w.Code)
+	}
+	// The header must show the served logo, not a stale inline copy.
+	if !bytes.Contains(w.Body.Bytes(), []byte(`<img src="/logo.svg"`)) {
+		t.Error("header logo does not use /logo.svg")
 	}
 	if got := w.Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store", got)
@@ -473,6 +477,105 @@ func TestToggleRule(t *testing.T) {
 	}
 	if w, _ := do(t, h, "POST", "/api/rules/5/toggle", nil); w.Code != 404 {
 		t.Errorf("oob toggle should 404, got %d", w.Code)
+	}
+}
+
+// A toggle resets an app's live connections only when it actually changes
+// that app's route: app rules in the active list, with the power on. (Domain
+// rules reset through CloseDomainConns, covered by TestRuleChangesResetConnections.)
+func TestToggleResetsActiveAppConnections(t *testing.T) {
+	s, _ := newTestServer(t)
+	var reset []string
+	s.CloseAppConns = func(app string) (int, error) {
+		reset = append(reset, app)
+		return 1, nil
+	}
+	h := s.Handler()
+
+	// cursor: whitelist (active by default), so the toggle resets it.
+	do(t, h, "POST", "/api/rules", map[string]any{"type": "app", "value": "cursor"})
+	reset = nil // adding a route resets too; measure the toggle itself
+	w, out := do(t, h, "POST", "/api/rules/0/toggle", nil)
+	if w.Code != 200 || out["reset"].(float64) != 1 {
+		t.Fatalf("toggle = %d %v, want reset=1", w.Code, out)
+	}
+	if len(reset) != 1 || reset[0] != "cursor" {
+		t.Fatalf("reset = %v, want [cursor]", reset)
+	}
+
+	// A domain rule goes through the domain hook, not the app one.
+	do(t, h, "POST", "/api/rules", map[string]any{"type": "domain", "value": "example.com"})
+	reset = nil
+	do(t, h, "POST", "/api/rules/1/toggle", nil)
+	if len(reset) != 0 {
+		t.Errorf("domain toggle reset %v", reset)
+	}
+
+	// vlc: blacklist, which is active after the mode switch.
+	do(t, h, "POST", "/api/config", map[string]any{"mode": "blacklist"})
+	do(t, h, "POST", "/api/rules", map[string]any{"type": "app", "value": "vlc"})
+	reset = nil
+	do(t, h, "POST", "/api/rules/2/toggle", nil)
+	if len(reset) != 1 || reset[0] != "vlc" {
+		t.Fatalf("reset = %v, want [vlc]", reset)
+	}
+
+	// cursor's rule lives in the inactive whitelist now.
+	reset = nil
+	do(t, h, "POST", "/api/rules/0/toggle", nil)
+	if len(reset) != 0 {
+		t.Errorf("inactive-list toggle reset %v", reset)
+	}
+
+	// Paused means every route falls back to the system DNS anyway.
+	do(t, h, "POST", "/api/config", map[string]any{"paused": true})
+	reset = nil
+	do(t, h, "POST", "/api/rules/2/toggle", nil)
+	if len(reset) != 0 {
+		t.Errorf("paused toggle reset %v", reset)
+	}
+}
+
+// Every route change resets the connections it affects, not only the switch:
+// app rules reset that app, domain rules reset the apps that resolved the
+// domain, and adding or deleting a route is a route change too.
+func TestRuleChangesResetConnections(t *testing.T) {
+	s, _ := newTestServer(t)
+	var apps, domains []string
+	s.CloseAppConns = func(app string) (int, error) {
+		apps = append(apps, app)
+		return 1, nil
+	}
+	s.CloseDomainConns = func(domain string) (int, error) {
+		domains = append(domains, domain)
+		return 1, nil
+	}
+	h := s.Handler()
+
+	// Adding a route applies it now, not at the app's next restart.
+	do(t, h, "POST", "/api/rules", map[string]any{"type": "domain", "value": "cursor.sh"})
+	if len(domains) != 1 || domains[0] != "cursor.sh" {
+		t.Fatalf("add domain reset %v, want [cursor.sh]", domains)
+	}
+	do(t, h, "POST", "/api/rules", map[string]any{"type": "app", "value": "cursor"})
+	if len(apps) != 1 || apps[0] != "cursor" {
+		t.Fatalf("add app reset %v, want [cursor]", apps)
+	}
+
+	// Toggling a domain route resets the apps that recently resolved it.
+	do(t, h, "POST", "/api/rules/0/toggle", nil)
+	if len(domains) != 2 || domains[1] != "cursor.sh" {
+		t.Errorf("toggle domain reset %v", domains)
+	}
+
+	// Deleting a route takes it out of effect for live connections too.
+	do(t, h, "DELETE", "/api/rules/0", nil)
+	if len(domains) != 3 {
+		t.Errorf("delete domain reset %v", domains)
+	}
+	do(t, h, "DELETE", "/api/rules/0", nil)
+	if len(apps) != 2 || apps[1] != "cursor" {
+		t.Errorf("delete app reset %v", apps)
 	}
 }
 

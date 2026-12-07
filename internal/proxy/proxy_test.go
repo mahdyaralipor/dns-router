@@ -210,6 +210,54 @@ func TestModeRulesAreSeparated(t *testing.T) {
 	}
 }
 
+// A domain route change must find the apps that resolved it: the proxy
+// remembers which process asked for which name (subdomains included).
+func TestRecentAppsByDomain(t *testing.T) {
+	customAddr, closeCustom := startFakeUpstream(t, "9.9.9.9")
+	defAddr, closeDef := startFakeUpstream(t, "1.1.1.1")
+	t.Cleanup(closeCustom)
+	t.Cleanup(closeDef)
+
+	cfg := &config.Config{
+		CustomDNS:        customAddr,
+		DefaultUpstreams: []string{defAddr},
+	}
+	proc := "Cursor"
+	s, addr := startProxy(t, cfg, func(net.Addr) string { return proc })
+
+	query(t, addr, "api2.cursor.sh")
+	query(t, addr, "cursor.com")
+	if got := s.RecentApps("cursor.sh"); len(got) != 1 || got[0] != "cursor" {
+		t.Fatalf("RecentApps(cursor.sh) = %v, want [cursor]", got)
+	}
+	if got := s.RecentApps("CURSOR.COM."); len(got) != 1 || got[0] != "cursor" {
+		t.Fatalf("RecentApps must normalize its input: %v", got)
+	}
+	if got := s.RecentApps("notcursor.sh"); len(got) != 0 {
+		t.Errorf("notcursor.sh matched a suffix of cursor.sh: %v", got)
+	}
+
+	proc = "chrome"
+	query(t, addr, "api2.cursor.sh")
+	if got := s.RecentApps("cursor.sh"); len(got) != 2 || got[0] != "chrome" || got[1] != "cursor" {
+		t.Errorf("RecentApps = %v, want [chrome cursor]", got)
+	}
+
+	// A caching resolver asks for many apps: resetting it would be collateral.
+	proc = "svchost"
+	query(t, addr, "api2.cursor.sh")
+	if got := s.RecentApps("cursor.sh"); len(got) != 2 {
+		t.Errorf("resolver tracked as a client: %v", got)
+	}
+
+	// Without attribution there is nothing to reset: domain rules still route.
+	_, addr2 := startProxy(t, cfg, nil)
+	query(t, addr2, "example.com")
+	if got := s.RecentApps("example.com"); len(got) != 0 {
+		t.Errorf("unattributed query tracked as %v", got)
+	}
+}
+
 func TestRoutingEndToEnd(t *testing.T) {
 	customAddr, closeCustom := startFakeUpstream(t, "9.9.9.9")
 	defAddr, closeDef := startFakeUpstream(t, "1.1.1.1")

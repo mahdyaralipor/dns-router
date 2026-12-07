@@ -22,6 +22,13 @@ type Server struct {
 	// SetSystemDNS points the OS resolver at the local proxy (enabled) or puts
 	// the original back (disabled). nil leaves the system untouched (tests).
 	SetSystemDNS func(enabled bool) error
+	// CloseAppConns resets an app's live connections after its route changes,
+	// so it resolves again instead of reusing the old path. nil disables it.
+	CloseAppConns func(app string) (int, error)
+	// CloseDomainConns resets the apps that recently resolved a domain, so a
+	// domain route change reaches them without knowing them by name. nil
+	// disables it.
+	CloseDomainConns func(domain string) (int, error)
 	// UsageFn reads the DNS service's traffic usage; nil means not configured.
 	UsageFn func() (*dnsusage.Usage, error)
 

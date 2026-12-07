@@ -17,6 +17,7 @@ import (
 	"dnsrouter/internal/config"
 	"dnsrouter/internal/dnsusage"
 	"dnsrouter/internal/proxy"
+	"dnsrouter/internal/sockets"
 	"dnsrouter/internal/sysdns"
 	"dnsrouter/internal/web"
 )
@@ -88,22 +89,35 @@ func serve(args []string) {
 		return dnsusage.Fetch(ctx, base, tok)
 	}
 
-	// Web UI: edits config on disk, then hot-swaps it into the proxy.
-	ws := &web.Server{
-		ConfigPath:   *cfgPath,
-		OnSaved:      holder.set,
-		SetSystemDNS: setSystemDNS,
-		UsageFn:      usageFn,
-	}
-	// The "since connection" counter starts now if the DNS is already on.
-	if !initial.Paused && sysdns.IsApplied("/") {
-		go ws.MarkConnected()
-	}
-
 	r := attrib.New()
 	ps := &proxy.Server{
 		CfgFn:       holder.get,
 		ResolveProc: r.ProcessName,
+	}
+
+	// Web UI: edits config on disk, then hot-swaps it into the proxy.
+	ws := &web.Server{
+		ConfigPath:    *cfgPath,
+		OnSaved:       holder.set,
+		SetSystemDNS:  setSystemDNS,
+		CloseAppConns: sockets.CloseApp,
+		CloseDomainConns: func(domain string) (int, error) {
+			var n int
+			var firstErr error
+			for _, app := range ps.RecentApps(domain) {
+				closed, err := sockets.CloseApp(app)
+				n += closed
+				if err != nil && firstErr == nil {
+					firstErr = err
+				}
+			}
+			return n, firstErr
+		},
+		UsageFn: usageFn,
+	}
+	// The "since connection" counter starts now if the DNS is already on.
+	if !initial.Paused && sysdns.IsApplied("/") {
+		go ws.MarkConnected()
 	}
 
 	errc := make(chan error, 2)
