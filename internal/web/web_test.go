@@ -398,21 +398,6 @@ func TestDNSUsageAPIWithoutToken(t *testing.T) {
 	}
 }
 
-func TestIndexServed(t *testing.T) {
-	s, _ := newTestServer(t)
-	w, _ := do(t, s.Handler(), "GET", "/", nil)
-	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte("DNS Router")) {
-		t.Errorf("index = %d", w.Code)
-	}
-	// The header must show the served logo, not a stale inline copy.
-	if !bytes.Contains(w.Body.Bytes(), []byte(`<img src="/logo.svg"`)) {
-		t.Error("header logo does not use /logo.svg")
-	}
-	if got := w.Header().Get("Cache-Control"); got != "no-store" {
-		t.Errorf("Cache-Control = %q, want no-store", got)
-	}
-}
-
 // Re-adding the same route updates the existing entry instead of duplicating
 // it: an enabled one is a no-op, a switched-off one comes back on.
 func TestAddRuleIsIdempotent(t *testing.T) {

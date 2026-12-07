@@ -11,7 +11,7 @@ echo "→ windows/amd64"
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o bin/dnsrouter.exe ./cmd/dnsrouter
 
 # The desktop window is a separate binary: the service must stay cgo-free and
-# headless, and the window needs GTK/WebKitGTK (Linux) or WebView2 (Windows).
+# headless, and the window uses GTK3 (Linux) or native Win32 controls (Windows).
 echo "→ linux/amd64 desktop"
 CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o bin/dnsrouter-app ./cmd/dnsrouter-app
 

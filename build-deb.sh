@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 ver="${1:-}"
 if [ -z "$ver" ]; then
-  echo "usage: ./build-deb.sh <version>   e.g. ./build-deb.sh 1.0.19" >&2
+  echo "usage: ./build-deb.sh <version>   e.g. ./build-deb.sh 1.0.20" >&2
   exit 2
 fi
 ver="${ver#v}"
@@ -42,7 +42,7 @@ Maintainer: mahdyaralipor <mahdyaralipor@users.noreply.github.com>
 Section: net
 Priority: optional
 Installed-Size: $(du -sk "$pkg" | cut -f1)
-Depends: ca-certificates, iproute2, libgtk-3-0, libwebkit2gtk-4.1-0
+Depends: ca-certificates, iproute2, libgtk-3-0
 Homepage: https://github.com/mahdyaralipor/dns-router
 Description: Per-app and per-domain split DNS router
  Routes only the DNS queries that match your app or domain rules to a
@@ -76,9 +76,11 @@ if [ "$1" = "configure" ]; then
 
   # Open the window in the desktop session that is already running. App Center
   # installs have no SUDO_USER, so find the graphical session instead.
-  if command -v pgrep >/dev/null 2>&1 && pgrep -x dnsrouter-app >/dev/null 2>&1; then
-    : # an old window is open; leave it (it reloads the same UI)
-  elif command -v loginctl >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
+  # Replace a window left open by the previous version with the new binary.
+  if command -v pkill >/dev/null 2>&1; then
+    pkill -x dnsrouter-app >/dev/null 2>&1 || true
+  fi
+  if command -v loginctl >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
     for u in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $3}' | sort -u); do
       [ "$u" = "root" ] && continue
       uid=$(id -u "$u" 2>/dev/null) || continue

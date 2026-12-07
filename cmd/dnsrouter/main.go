@@ -1,6 +1,7 @@
 // Command dnsrouter runs the local DNS router: a proxy that sends only
 // rule-matched queries (by app or domain) to the custom DNS and everything
-// else to the system's original DNS, plus a localhost web UI to manage rules.
+// else to the system's original DNS, plus a localhost control API for the
+// native desktop panel.
 package main
 
 import (

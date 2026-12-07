@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 ver="${1:-}"
 if [ -z "$ver" ]; then
-  echo "usage: ./build-windows-installer.sh <version>   e.g. ./build-windows-installer.sh 1.0.15" >&2
+  echo "usage: ./build-windows-installer.sh <version>   e.g. ./build-windows-installer.sh 1.0.20" >&2
   exit 2
 fi
 ver="${ver#v}"

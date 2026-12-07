@@ -1,8 +1,8 @@
-// Package web serves the local control UI (127.0.0.1 only) for editing rules.
+// Package web serves the local JSON API (127.0.0.1 only) used by the native
+// control panels.
 package web
 
 import (
-	_ "embed"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -11,9 +11,6 @@ import (
 	"dnsrouter/internal/config"
 	"dnsrouter/internal/dnsusage"
 )
-
-//go:embed logo.svg
-var logoSVG []byte
 
 type Server struct {
 	ConfigPath string
@@ -37,18 +34,6 @@ type Server struct {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		// The page is served from the binary: never let a browser keep a stale UI
-		// after the service is upgraded.
-		w.Header().Set("Cache-Control", "no-store")
-		w.Write(indexHTML)
-	})
-	mux.HandleFunc("GET /logo.svg", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "image/svg+xml")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		w.Write(logoSVG)
-	})
 	mux.HandleFunc("GET /api/config", s.handleGet)
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/dns-usage", s.handleDNSUsage)

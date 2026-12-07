@@ -23,7 +23,7 @@ import (
 	"dnsrouter/internal/web"
 )
 
-// cfgHolder lets the web UI update rules while the proxy reads them per-query.
+// cfgHolder lets the control API update rules while the proxy reads them per-query.
 type cfgHolder struct {
 	mu sync.RWMutex
 	c  *config.Config
@@ -44,7 +44,7 @@ func (h *cfgHolder) set(c *config.Config) {
 func serve(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	listen := fs.String("listen", "127.0.0.1:53", "DNS proxy listen address (needs root for :53)")
-	ui := fs.String("ui", "127.0.0.1:8377", "web UI listen address (localhost only)")
+	ui := fs.String("ui", "127.0.0.1:8377", "control API listen address for the desktop panel (localhost only)")
 	cfgPath := fs.String("config", config.DefaultPath(), "config file path")
 	logPath := fs.String("log", "", "append service logs to this file")
 	fs.Parse(args)
@@ -98,7 +98,7 @@ func serve(args []string) {
 		ResolveProc: r.ProcessName,
 	}
 
-	// Web UI: edits config on disk, then hot-swaps it into the proxy.
+	// Control API: edits config on disk, then hot-swaps it into the proxy.
 	ws := &web.Server{
 		ConfigPath:    *cfgPath,
 		OnSaved:       holder.set,

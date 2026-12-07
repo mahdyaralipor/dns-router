@@ -20,7 +20,7 @@
 - پنجرهٔ «DNS Router» همان لحظه باز می‌شود.
 - از این به بعد در منوی برنامه‌ها هست و موقع ورود به سیستم هم خودکار باز می‌شود.
 
-نیازمندی: GTK 3 و WebKitGTK 4.1 — پکیج خودش نصبشان می‌کند (اوبونتو ۲۴.۰۴+، دبیان ۱۲+).
+نیازمندی: GTK 3 — پکیج خودش نصبش می‌کند. پنجرهٔ برنامه بومی است و هیچ مرورگر یا WebView لازم ندارد (اوبونتو ۲۴.۰۴+، دبیان ۱۲+).
 
 ```bash
 # اختیاری، معادل دابل‌کلیک:
@@ -37,7 +37,7 @@ sudo apt remove dnsrouter
 ## شروع سریع (لینوکس)
 
 ```bash
-sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev   # فقط برای بیلد، بار اول
+sudo apt install libgtk-3-dev                      # فقط برای بیلد، بار اول
 ./build.sh                      # → bin/dnsrouter و bin/dnsrouter-app
 
 # ۱) بدون هیچ تغییری روی شبکه، تست کن (پورت موقت):
@@ -55,8 +55,8 @@ sudo ./bin/dnsrouter uninstall        # هر وقت خواستی برگردون�
 ## نصب با Installer (ویندوز)
 
 ```bash
-# ساخت (روی لینوکس: sudo apt install nsis) — خروجی: bin/dnsrouter_1.0.19_setup.exe
-./build-windows-installer.sh 1.0.19
+# ساخت (روی لینوکس: sudo apt install nsis) — خروجی: bin/dnsrouter_1.0.20_setup.exe
+./build-windows-installer.sh 1.0.20
 ```
 
 `dnsrouter_*_setup.exe` را دابل‌کلیک کن و UAC را تأیید کن. نصب‌کننده خودش همه‌چیز را انجام می‌دهد:
@@ -66,7 +66,7 @@ sudo ./bin/dnsrouter uninstall        # هر وقت خواستی برگردون�
 - یک تسک Task Scheduler با نام `dnsrouter` می‌سازد که موقع بوت با دسترسی SYSTEM اجرا می‌شود (معادل یونیت systemd)
 - پنجرهٔ برنامه را همان لحظه باز می‌کند و شورتکات منوی استارت و Startup می‌سازد
 
-حذف از Settings → Apps (یا Start Menu → حذف DNS Router) خودش تسک را پاک و DNS قبلی هر آداپتر را برمی‌گرداند. تنظیمات و قواعد در `C:\ProgramData\dnsrouter\config.json` می‌مانند. برنامه به WebView2 نیاز دارد؛ روی ویندوز ۱۰/۱۱ از قبل نصب است. اگر سرویس بالا نیامد، لاگ آن در `C:\ProgramData\dnsrouter\dnsrouter.log` است.
+حذف از Settings → Apps (یا Start Menu → حذف DNS Router) خودش تسک را پاک و DNS قبلی هر آداپتر را برمی‌گرداند. تنظیمات و قواعد در `C:\ProgramData\dnsrouter\config.json` می‌مانند. پنجرهٔ برنامه کاملاً بومی ویندوز است و به WebView2 یا مرورگر نیاز ندارد. اگر سرویس بالا نیامد، لاگ آن در `C:\ProgramData\dnsrouter\dnsrouter.log` است.
 
 > این installer امضای دیجیتال ندارد؛ ویندوز ممکن است SmartScreen نشان دهد (More info → Run anyway). فقط ۶۴-بیتی است.
 
@@ -87,7 +87,7 @@ sudo ./bin/dnsrouter uninstall        # هر وقت خواستی برگردون�
 
 ## پنجرهٔ برنامه
 
-پنجرهٔ مستقل برنامه (بدون مرورگر و بدون تب) — تنظیمات و قواعد همان‌جاست.
+پنجرهٔ مستقل برنامه — روی لینوکس با GTK 3 و روی ویندوز با کنترل‌های بومی Win32؛ بدون مرورگر، WebView و تب. تنظیمات و قواعد همان‌جاست. پنجره با سرویس محلی (`127.0.0.1:8377`) حرف می‌زند و هر چند ثانیه وضعیت را تازه می‌کند، پس تغییرات سرویس یا خطاها همان‌جا دیده می‌شوند.
 
 - **DNS سفارشی**: یه IP مثل `9.9.9.9` یا DoH مثل `https://dns.quad9.net/dns-query`
 - **افزودن قاعده**: نوع (`اپ` یا `سایت`) + مقدار (`cursor` یا `chatgpt.com`)
@@ -126,6 +126,6 @@ sudo ./bin/dnsrouter uninstall        # هر وقت خواستی برگردون�
 go test ./...        # همه تست‌ها روی پوشه موقت / سوکت موقت — سیستم واقعی دست نمی‌خوره
 GOOS=windows go vet ./...
 ./build.sh           # بیلد سرویس + پنجره برای هر دو پلتفرم
-./build-deb.sh 1.0.19  # پکیج دبیان → bin/dnsrouter_1.0.19_amd64.deb
-./build-windows-installer.sh 1.0.19  # installer ویندوز → bin/dnsrouter_1.0.19_setup.exe
+./build-deb.sh 1.0.20  # پکیج دبیان → bin/dnsrouter_1.0.20_amd64.deb
+./build-windows-installer.sh 1.0.20  # installer ویندوز → bin/dnsrouter_1.0.20_setup.exe
 ```
